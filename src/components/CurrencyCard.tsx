@@ -54,7 +54,16 @@ export function CurrencyCard({
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2 tnum">
-        <div className="min-w-0">
+        {buyPriceInSdg != null ? (
+          <div className="min-w-0">
+            <div className="text-[10px] font-bold text-text2">{t("price.buy")}</div>
+            <div className="font-display font-bold text-sm sm:text-lg leading-tight text-text2 whitespace-nowrap">
+              <span className="num">{formatInt(buyPriceInSdg, locale)}</span>
+              <span className="text-[10px] font-body font-normal ms-1">{t("hero.unit")}</span>
+            </div>
+          </div>
+        ) : null}
+        <div className={`min-w-0 ${buyPriceInSdg != null ? "border-s border-border ps-2" : ""}`}>
           <div className="text-[10px] font-bold text-text2">{t("price.sell")}</div>
           <div
             className={`font-display font-extrabold text-base sm:text-xl leading-tight whitespace-nowrap transition-colors ${
@@ -65,15 +74,6 @@ export function CurrencyCard({
             <span className="text-[10px] font-body font-normal text-text2 ms-1">{t("hero.unit")}</span>
           </div>
         </div>
-        {buyPriceInSdg != null ? (
-          <div className="min-w-0 border-s border-border ps-2">
-            <div className="text-[10px] font-bold text-text2">{t("price.buy")}</div>
-            <div className="font-display font-bold text-sm sm:text-lg leading-tight text-text2 whitespace-nowrap">
-              <span className="num">{formatInt(buyPriceInSdg, locale)}</span>
-              <span className="text-[10px] font-body font-normal ms-1">{t("hero.unit")}</span>
-            </div>
-          </div>
-        ) : null}
       </div>
     </button>
   );
