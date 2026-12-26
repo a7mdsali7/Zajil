@@ -151,6 +151,7 @@ body { min-height: 100dvh; }
 }
 
 .tnum { font-variant-numeric: tabular-nums; }
+.num { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 button, [role="button"] { touch-action: manipulation; }
 
 .bg-grain {

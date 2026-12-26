@@ -65,7 +65,7 @@ export function HeroPriceCard({
               style={{ animation: "var(--animate-fade-up)" }}
               className="font-display font-extrabold text-6xl sm:text-7xl leading-none tracking-tight"
             >
-              {formatInt(bkUsd, locale)}
+              <span className="num">{formatInt(bkUsd, locale)}</span>
             </div>
             <div className="text-xl opacity-90">{t("hero.unit")}</div>
             <span className="text-sm font-bold opacity-90">{t("price.sell")}</span>
@@ -75,7 +75,7 @@ export function HeroPriceCard({
             <div className="mt-2 flex items-baseline gap-2 tnum opacity-90">
               <span className="text-sm font-bold">{t("price.buy")}</span>
               <span className="font-display font-extrabold text-2xl sm:text-3xl leading-none">
-                {formatInt(bkUsdBuy, locale)}
+                <span className="num">{formatInt(bkUsdBuy, locale)}</span>
               </span>
               <span className="text-sm">{t("hero.unit")}</span>
             </div>
@@ -90,7 +90,7 @@ export function HeroPriceCard({
                 }
               >
                 {dir === "up" ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
-                <span className="tnum">{formatInt(Math.abs(delta), locale)}</span>
+                <span className="tnum num">{formatInt(Math.abs(delta), locale)}</span>
                 <span className="opacity-80 text-xs">{t("hero.unit")}</span>
                 <span className="opacity-60">·</span>
                 <span className="tnum text-xs">{pctStr}</span>

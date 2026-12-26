@@ -11,7 +11,7 @@ import { useLocale } from "@/lib/i18n/context";
 import { useSnapshot } from "./SnapshotProvider";
 
 export function HomeView() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { ready, snapshot, prevBkUsd, changes } = useSnapshot();
   const visibleCurrencies = orderedEnabledCurrencies(snapshot);
   const gridCount = visibleCurrencies.filter((c) => c.code !== "USD").length;
@@ -42,7 +42,7 @@ export function HomeView() {
         >
           <h2 className="font-display font-extrabold text-xl sm:text-2xl">{t("main.others")}</h2>
           <span className="text-xs text-text2">
-            {t("main.currencies", { n: gridCount })}
+            {t("main.currencies", { n: new Intl.NumberFormat(locale === "ar" ? "ar-EG-u-nu-arab" : "en-US").format(gridCount) })}
           </span>
         </div>
 

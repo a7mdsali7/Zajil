@@ -105,7 +105,7 @@ export function CurrencyCard({
               copied ? "text-accent" : "text-text"
             }`}
           >
-            {formatInt(priceInSdg, locale)}
+            <span className="num">{formatInt(priceInSdg, locale)}</span>
             <span className="text-[10px] font-body font-normal text-text2 ms-1">{t("hero.unit")}</span>
           </div>
         </div>
@@ -113,7 +113,7 @@ export function CurrencyCard({
           <div className="min-w-0 border-s border-border ps-2">
             <div className="text-[10px] font-bold text-text2">{t("price.buy")}</div>
             <div className="font-display font-bold text-lg sm:text-xl leading-tight text-text2">
-              {formatInt(buyPriceInSdg, locale)}
+              <span className="num">{formatInt(buyPriceInSdg, locale)}</span>
               <span className="text-[10px] font-body font-normal ms-1">{t("hero.unit")}</span>
             </div>
           </div>
