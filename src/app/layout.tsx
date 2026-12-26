@@ -30,6 +30,7 @@ const DESCRIPTION_EN =
   "Zajil — currency rates against the Sudanese pound, updates and a conversion calculator.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://zajil.zajilsudan.workers.dev"),
   title: {
     default: "زاجل — أسعار العملات",
     template: "%s · زاجل",
@@ -55,13 +56,22 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, email: false, address: false },
   keywords: [
     "زاجل",
-    "أسعار العملات",
-    "الدولار",
+    "أسعار العملات في السودان",
+    "سعر الدولار في السودان",
+    "الدولار الأسود",
+    "سعر الدولار اليوم",
     "الجنيه السوداني",
+    "أسعار العملات مقابل الجنيه السوداني",
     "زاجل للنشر",
     "Zajil",
-    "Sudan",
+    "Sudan currency rates",
+    "USD to SDG",
   ],
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true },
+  },
   authors: [{ name: "Zajil" }],
   openGraph: {
     type: "website",
@@ -70,6 +80,8 @@ export const metadata: Metadata = {
     siteName: "زاجل",
     title: "زاجل — أسعار العملات",
     description: DESCRIPTION,
+    url: "/",
+    images: [{ url: "/icon-512.svg", width: 512, height: 512, alt: "زاجل" }],
   },
   twitter: {
     card: "summary",
