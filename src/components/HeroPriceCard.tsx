@@ -55,29 +55,27 @@ export function HeroPriceCard({
             <span className="opacity-70">· BK-USD</span>
           </div>
 
-          <div
-            className="flex items-baseline gap-3 tnum"
-            aria-live="polite"
-            aria-atomic="true"
-          >
+          <div aria-live="polite" aria-atomic="true">
+            <div className="text-xs font-bold opacity-80">{t("price.sell")}</div>
             <div
               key={bkUsd}
               style={{ animation: "var(--animate-fade-up)" }}
-              className="font-display font-extrabold text-5xl sm:text-6xl leading-none tracking-tight"
+              className="mt-1 flex items-baseline gap-2 tnum"
             >
-              <span className="num">{formatInt(bkUsd, locale)}</span>
+              <span className="num font-display font-extrabold text-5xl sm:text-6xl leading-none tracking-tight">
+                {formatInt(bkUsd, locale)}
+              </span>
+              <span className="text-lg opacity-90">{t("hero.unit")}</span>
             </div>
-            <div className="text-xl opacity-90">{t("hero.unit")}</div>
-            <span className="text-sm font-bold opacity-90">{t("price.sell")}</span>
           </div>
 
           {bkUsdBuy != null ? (
-            <div className="mt-2 flex items-baseline gap-2 tnum opacity-90">
-              <span className="text-sm font-bold">{t("price.buy")}</span>
-              <span className="font-display font-extrabold text-xl sm:text-2xl leading-none">
-                <span className="num">{formatInt(bkUsdBuy, locale)}</span>
+            <div className="mt-4 pt-3 border-t border-white/20 flex items-baseline gap-2 tnum">
+              <span className="text-xs font-bold opacity-80">{t("price.buy")}</span>
+              <span className="num font-display font-extrabold text-xl sm:text-2xl leading-none">
+                {formatInt(bkUsdBuy, locale)}
               </span>
-              <span className="text-sm">{t("hero.unit")}</span>
+              <span className="text-sm opacity-90">{t("hero.unit")}</span>
             </div>
           ) : null}
 
