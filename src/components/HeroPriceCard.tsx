@@ -7,10 +7,12 @@ import { useLocale } from "@/lib/i18n/context";
 
 export function HeroPriceCard({
   bkUsd,
+  bkUsdBuy,
   prevBkUsd,
   updatedAt,
 }: {
   bkUsd: number;
+  bkUsdBuy?: number;
   prevBkUsd: number | null;
   updatedAt: number;
 }) {
@@ -66,7 +68,18 @@ export function HeroPriceCard({
               {formatInt(bkUsd)}
             </div>
             <div className="text-xl opacity-90">{t("hero.unit")}</div>
+            <span className="text-sm font-bold opacity-90">{t("price.sell")}</span>
           </div>
+
+          {bkUsdBuy != null ? (
+            <div className="mt-2 flex items-baseline gap-2 tnum opacity-90">
+              <span className="text-sm font-bold">{t("price.buy")}</span>
+              <span className="font-display font-extrabold text-2xl sm:text-3xl leading-none">
+                {formatInt(bkUsdBuy)}
+              </span>
+              <span className="text-sm">{t("hero.unit")}</span>
+            </div>
+          ) : null}
 
           <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {dir !== "same" && prevBkUsd != null ? (

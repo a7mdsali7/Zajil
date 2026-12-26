@@ -12,10 +12,12 @@ const COPIED_MS = 1100;
 export function CurrencyCard({
   currency,
   priceInSdg,
+  buyPriceInSdg,
   index,
 }: {
   currency: Currency;
   priceInSdg: number;
+  buyPriceInSdg?: number;
   change: ChangeDirection;
   index: number;
 }) {
@@ -104,7 +106,15 @@ export function CurrencyCard({
           {formatInt(priceInSdg)}
         </span>
         <span className="text-xs text-text2">{t("hero.unit")}</span>
+        <span className="text-[10px] font-bold text-text2">{t("price.sell")}</span>
       </div>
+      {buyPriceInSdg != null ? (
+        <div className="mt-1 flex items-baseline gap-1.5 tnum text-text2">
+          <span className="text-[10px] font-bold">{t("price.buy")}</span>
+          <span className="font-display font-bold text-base">{formatInt(buyPriceInSdg)}</span>
+          <span className="text-[10px]">{t("hero.unit")}</span>
+        </div>
+      ) : null}
     </button>
   );
 }

@@ -33,7 +33,7 @@ export function HomeView() {
           <InstallAppButton variant="banner" />
         </div>
         <div className="mb-6 sm:mb-8">
-          <HeroPriceCard bkUsd={snapshot.bkUsd} prevBkUsd={prevBkUsd} updatedAt={snapshot.updatedAt} />
+          <HeroPriceCard bkUsd={snapshot.bkUsdSell ?? snapshot.bkUsd} bkUsdBuy={snapshot.bkUsdBuy} prevBkUsd={prevBkUsd} updatedAt={snapshot.updatedAt} />
         </div>
 
         <div
@@ -48,7 +48,8 @@ export function HomeView() {
 
         <CurrencyGrid
           currencies={visibleCurrencies}
-          bkUsd={snapshot.bkUsd}
+          bkUsdSell={snapshot.bkUsdSell ?? snapshot.bkUsd}
+          bkUsdBuy={snapshot.bkUsdBuy}
           changes={changes}
         />
       </main>

@@ -8,6 +8,8 @@ export type Currency = {
 
 export type PriceSnapshot = {
   bkUsd: number;
+  bkUsdBuy?: number;
+  bkUsdSell?: number;
   updatedAt: number;
   currencies: Currency[];
   order?: string[];

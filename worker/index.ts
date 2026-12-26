@@ -16,6 +16,8 @@ type Currency = {
 
 type Snapshot = {
   bkUsd: number;
+  bkUsdBuy?: number;
+  bkUsdSell?: number;
   updatedAt: number;
   currencies: Currency[];
   order?: string[];
@@ -51,6 +53,8 @@ function isValidSnapshot(x: unknown): x is Snapshot {
   if (!x || typeof x !== "object") return false;
   const s = x as Partial<Snapshot>;
   if (typeof s.bkUsd !== "number" || !Number.isFinite(s.bkUsd) || s.bkUsd <= 0) return false;
+  if (s.bkUsdBuy !== undefined && (typeof s.bkUsdBuy !== "number" || !Number.isFinite(s.bkUsdBuy) || s.bkUsdBuy <= 0)) return false;
+  if (s.bkUsdSell !== undefined && (typeof s.bkUsdSell !== "number" || !Number.isFinite(s.bkUsdSell) || s.bkUsdSell <= 0)) return false;
   if (typeof s.updatedAt !== "number" || !Number.isFinite(s.updatedAt)) return false;
   if (!Array.isArray(s.currencies) || s.currencies.length === 0) return false;
   const seenCodes = new Set<string>();

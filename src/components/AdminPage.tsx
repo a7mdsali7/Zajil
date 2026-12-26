@@ -32,7 +32,8 @@ export function AdminPage() {
 
   const [unlocked, setUnlocked] = useState(false);
   const [password, setPassword] = useState("");
-  const [bk, setBk] = useState("");
+  const [bkBuy, setBkBuy] = useState("");
+  const [bkSell, setBkSell] = useState("");
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [order, setOrder] = useState<string[]>([]);
   const [disabled, setDisabled] = useState<Set<string>>(new Set());
@@ -41,7 +42,8 @@ export function AdminPage() {
 
   useEffect(() => {
     if (!ready) return;
-    setBk(String(snapshot.bkUsd));
+    setBkBuy(String(snapshot.bkUsdBuy ?? snapshot.bkUsd));
+    setBkSell(String(snapshot.bkUsdSell ?? snapshot.bkUsd));
     const pool = currencyPool(snapshot);
     setCurrencies(pool.map((c) => ({ ...c })));
 
@@ -102,7 +104,9 @@ export function AdminPage() {
     setSaving(true);
     try {
       const next: PriceSnapshot = {
-        bkUsd: Number(bk),
+        bkUsd: Number(bkSell),
+        bkUsdBuy: Number(bkBuy),
+        bkUsdSell: Number(bkSell),
         updatedAt: Date.now(),
         currencies,
         order,
@@ -180,18 +184,31 @@ export function AdminPage() {
           </form>
         ) : (
           <div style={{ animation: "var(--animate-scale-in)" }} className="space-y-5">
-            <div className="rounded-3xl border border-accent/30 bg-gradient-to-br from-accent/5 to-deep/10 p-5 sm:p-7">
+            <div className="rounded-3xl border border-accent/30 bg-gradient-to-br from-accent/5 to-deep/10 p-5 sm:p-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
               <label className="block">
                 <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
-                  {t("admin.bkPrice")}
+                  {t("admin.bkSell")}
                 </span>
                 <input
                   type="text"
                   inputMode="decimal"
-                  value={bk}
-                  onChange={(e) => setBk(e.target.value.replace(/[^\d.]/g, ""))}
+                  value={bkSell}
+                  onChange={(e) => setBkSell(e.target.value.replace(/[^\d.]/g, ""))}
                   dir="ltr"
                   className="mt-2 w-full bg-transparent font-display font-extrabold text-4xl sm:text-6xl tnum tracking-tight outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+                  {t("admin.bkBuy")}
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={bkBuy}
+                  onChange={(e) => setBkBuy(e.target.value.replace(/[^\d.]/g, ""))}
+                  dir="ltr"
+                  className="mt-2 w-full bg-transparent font-display font-extrabold text-3xl sm:text-4xl tnum tracking-tight outline-none"
                 />
               </label>
             </div>
