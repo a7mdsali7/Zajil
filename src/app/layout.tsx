@@ -31,6 +31,9 @@ const DESCRIPTION_EN =
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://zajil.zajilsudan.workers.dev"),
+  verification: {
+    google: "RjBWkwi8kYavLgsyjd6tgtvtJ5zulFGvmyGVVw-RH-U",
+  },
   title: {
     default: "زاجل — أسعار العملات",
     template: "%s · زاجل",
