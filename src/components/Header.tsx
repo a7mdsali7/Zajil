@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, CalculatorIcon, Wifi, WifiOff } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { LanguageToggle } from "./LanguageToggle";
+import { NotificationToggle } from "./NotificationToggle";
 import { useLocale } from "@/lib/i18n/context";
 import { useSnapshot } from "./SnapshotProvider";
 
@@ -76,6 +77,7 @@ export function Header({
               <CalculatorIcon size={18} />
             </Link>
           ) : null}
+          <NotificationToggle />
           <LanguageToggle />
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
         </div>

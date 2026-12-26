@@ -9,6 +9,8 @@ import { loadTheme, saveTheme, type Theme } from "@/lib/theme";
 import type { ChangeMap, PriceSnapshot } from "@/lib/types";
 import { useLocale } from "@/lib/i18n/context";
 import { useToast } from "./Toast";
+import { loadLastSell, loadNotifyPrefs, saveLastSell, showPriceNotification } from "@/lib/notify";
+import { formatInt } from "@/lib/utils";
 
 const FX_REFRESH_MS = 30 * 60 * 1000;
 
@@ -34,7 +36,7 @@ const INITIAL_SNAPSHOT: PriceSnapshot = {
 
 export function SnapshotProvider({ children }: { children: React.ReactNode }) {
   const { show } = useToast();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [theme, setTheme] = useState<Theme>("dark");
   const [snapshot, setSnapshot] = useState<PriceSnapshot>(INITIAL_SNAPSHOT);
   const [previous, setPrevious] = useState<PriceSnapshot | null>(null);
@@ -71,6 +73,32 @@ export function SnapshotProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("offline", onOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (!ready || !snapshot.updatedAt) return;
+    const sell = snapshot.bkUsdSell ?? snapshot.bkUsd;
+    const last = loadLastSell();
+    if (last == null) {
+      saveLastSell(sell);
+      return;
+    }
+    if (sell === last) return;
+    const prefs = loadNotifyPrefs();
+    const diff = sell - last;
+    saveLastSell(sell);
+    if ((diff > 0 && prefs.up) || (diff < 0 && prefs.down)) {
+      const body = t("notify.body", {
+        new: formatInt(sell, locale),
+        old: formatInt(last, locale),
+        diff: `${diff > 0 ? "+" : "−"}${formatInt(Math.abs(diff), locale)}`,
+      });
+      void showPriceNotification(
+        t(diff > 0 ? "notify.upTitle" : "notify.downTitle"),
+        body,
+        diff > 0 ? "zajil-price-up" : "zajil-price-down",
+      );
+    }
+  }, [ready, snapshot, t, locale]);
 
   useEffect(() => {
     if (ready && !online) show(t("toast.offline"), "info");
