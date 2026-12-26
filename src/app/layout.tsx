@@ -25,13 +25,13 @@ const mono = JetBrains_Mono({
 });
 
 const DESCRIPTION =
-  "بيان توضيحي من زاجل: منصة العملات ليست منصة تداول، وقد تقرر إيقافها نهائياً. زاجل... الرسالة الحقيقية.";
+  "زاجل — أسعار العملات مقابل الجنيه السوداني، تحديثات وحاسبة تحويل. زاجل... الرسالة الحقيقية.";
 const DESCRIPTION_EN =
-  "An official statement from Zajil: the currency page was never a trading platform and has been permanently shut down.";
+  "Zajil — currency rates against the Sudanese pound, updates and a conversion calculator.";
 
 export const metadata: Metadata = {
   title: {
-    default: "زاجل — بيان توضيحي وإيقاف منصة العملات",
+    default: "زاجل — أسعار العملات",
     template: "%s · زاجل",
   },
   description: DESCRIPTION,
@@ -55,9 +55,9 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, email: false, address: false },
   keywords: [
     "زاجل",
-    "بيان زاجل",
-    "إيقاف زاجل",
-    "بيان توضيحي",
+    "أسعار العملات",
+    "الدولار",
+    "الجنيه السوداني",
     "زاجل للنشر",
     "Zajil",
     "Sudan",
@@ -68,22 +68,13 @@ export const metadata: Metadata = {
     locale: "ar_SD",
     alternateLocale: ["en_US"],
     siteName: "زاجل",
-    title: "زاجل — بيان توضيحي وإيقاف منصة العملات",
+    title: "زاجل — أسعار العملات",
     description: DESCRIPTION,
-    images: [
-      {
-        url: "/closure.jpg",
-        width: 1250,
-        height: 1250,
-        alt: "تم إيقاف منصة زاجل للعملات",
-      },
-    ],
   },
   twitter: {
-    card: "summary_large_image",
-    title: "زاجل — بيان توضيحي وإيقاف منصة العملات",
+    card: "summary",
+    title: "زاجل — أسعار العملات",
     description: DESCRIPTION_EN,
-    images: ["/closure.jpg"],
   },
   alternates: {
     canonical: "/",
