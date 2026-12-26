@@ -96,7 +96,7 @@ export function CalculatorPage() {
           </div>
           <Row
             label={t("calc.to")}
-            value={formatPrice(result)}
+            value={formatPrice(result, locale)}
             readOnly
             code={to}
             onCode={setTo}
@@ -133,7 +133,7 @@ export function CalculatorPage() {
                       </span>
                     </span>
                     <span className="font-display font-extrabold tnum text-lg">
-                      {formatPrice(value)}
+                      {formatPrice(value, locale)}
                       <span className="text-text2 font-body font-normal text-xs ms-1.5">
                         {t("hero.unit")}
                       </span>

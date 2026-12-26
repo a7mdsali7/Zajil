@@ -16,7 +16,7 @@ export function LiveClock() {
 
   if (now == null) return null;
 
-  const tag = locale === "ar" ? "ar-EG-u-nu-arab" : "en-US-u-nu-arab";
+  const tag = locale === "ar" ? "ar-EG-u-nu-arab" : "en-US";
   const d = new Date(now);
   const time = d.toLocaleTimeString(tag, {
     hour: "2-digit",
