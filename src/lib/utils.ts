@@ -13,12 +13,12 @@ const intFmtEn = new Intl.NumberFormat("en-US");
 
 export function formatPrice(n: number, locale: Locale = "ar"): string {
   if (!Number.isFinite(n)) return "—";
-  return (locale === "ar" ? priceFmtAr : priceFmtEn).format(n);
+  return (locale === "ar" ? priceFmtAr : priceFmtEn).format(n).replace(/٬/g, ",");
 }
 
 export function formatInt(n: number, locale: Locale = "ar"): string {
   if (!Number.isFinite(n)) return "—";
-  return (locale === "ar" ? intFmtAr : intFmtEn).format(Math.round(n));
+  return (locale === "ar" ? intFmtAr : intFmtEn).format(Math.round(n)).replace(/٬/g, ",");
 }
 
 export function formatTime(ts: number, locale: Locale = "ar"): string {
