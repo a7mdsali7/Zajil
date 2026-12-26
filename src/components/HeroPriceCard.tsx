@@ -63,7 +63,7 @@ export function HeroPriceCard({
             <div
               key={bkUsd}
               style={{ animation: "var(--animate-fade-up)" }}
-              className="font-display font-extrabold text-6xl sm:text-7xl leading-none tracking-tight"
+              className="font-display font-extrabold text-5xl sm:text-6xl leading-none tracking-tight"
             >
               <span className="num">{formatInt(bkUsd, locale)}</span>
             </div>
@@ -74,7 +74,7 @@ export function HeroPriceCard({
           {bkUsdBuy != null ? (
             <div className="mt-2 flex items-baseline gap-2 tnum opacity-90">
               <span className="text-sm font-bold">{t("price.buy")}</span>
-              <span className="font-display font-extrabold text-2xl sm:text-3xl leading-none">
+              <span className="font-display font-extrabold text-xl sm:text-2xl leading-none">
                 <span className="num">{formatInt(bkUsdBuy, locale)}</span>
               </span>
               <span className="text-sm">{t("hero.unit")}</span>

@@ -86,7 +86,7 @@ export function CurrencyCard({
       <div>
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xl leading-none shrink-0">{currency.flag}</span>
-          <div className="font-display font-extrabold text-base sm:text-lg leading-tight truncate text-text">
+          <div className="font-display font-extrabold text-sm sm:text-base leading-tight truncate text-text">
             {displayName}
           </div>
         </div>
@@ -99,7 +99,7 @@ export function CurrencyCard({
         <div className="min-w-0">
           <div className="text-[10px] font-bold text-text2">{t("price.sell")}</div>
           <div
-            className={`font-display font-extrabold text-lg sm:text-2xl leading-tight whitespace-nowrap transition-colors ${
+            className={`font-display font-extrabold text-base sm:text-xl leading-tight whitespace-nowrap transition-colors ${
               copied ? "text-accent" : "text-text"
             }`}
           >
@@ -110,7 +110,7 @@ export function CurrencyCard({
         {buyPriceInSdg != null ? (
           <div className="min-w-0 border-s border-border ps-2">
             <div className="text-[10px] font-bold text-text2">{t("price.buy")}</div>
-            <div className="font-display font-bold text-base sm:text-xl leading-tight text-text2 whitespace-nowrap">
+            <div className="font-display font-bold text-sm sm:text-lg leading-tight text-text2 whitespace-nowrap">
               <span className="num">{formatInt(buyPriceInSdg, locale)}</span>
               <span className="text-[10px] font-body font-normal ms-1">{t("hero.unit")}</span>
             </div>
