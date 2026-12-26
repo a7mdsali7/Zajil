@@ -97,24 +97,28 @@ export function CurrencyCard({
         </div>
       </div>
 
-      <div className="mt-3 flex items-baseline gap-1.5 tnum">
-        <span
-          className={`font-display font-extrabold text-2xl transition-colors ${
-            copied ? "text-accent" : "text-text"
-          }`}
-        >
-          {formatInt(priceInSdg, locale)}
-        </span>
-        <span className="text-xs text-text2">{t("hero.unit")}</span>
-        <span className="text-[10px] font-bold text-text2">{t("price.sell")}</span>
-      </div>
-      {buyPriceInSdg != null ? (
-        <div className="mt-1 flex items-baseline gap-1.5 tnum text-text2">
-          <span className="text-[10px] font-bold">{t("price.buy")}</span>
-          <span className="font-display font-bold text-base">{formatInt(buyPriceInSdg, locale)}</span>
-          <span className="text-[10px]">{t("hero.unit")}</span>
+      <div className="mt-3 grid grid-cols-2 gap-2 tnum">
+        <div className="min-w-0">
+          <div className="text-[10px] font-bold text-text2">{t("price.sell")}</div>
+          <div
+            className={`font-display font-extrabold text-xl sm:text-2xl leading-tight transition-colors ${
+              copied ? "text-accent" : "text-text"
+            }`}
+          >
+            {formatInt(priceInSdg, locale)}
+            <span className="text-[10px] font-body font-normal text-text2 ms-1">{t("hero.unit")}</span>
+          </div>
         </div>
-      ) : null}
+        {buyPriceInSdg != null ? (
+          <div className="min-w-0 border-s border-border ps-2">
+            <div className="text-[10px] font-bold text-text2">{t("price.buy")}</div>
+            <div className="font-display font-bold text-lg sm:text-xl leading-tight text-text2">
+              {formatInt(buyPriceInSdg, locale)}
+              <span className="text-[10px] font-body font-normal ms-1">{t("hero.unit")}</span>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </button>
   );
 }
