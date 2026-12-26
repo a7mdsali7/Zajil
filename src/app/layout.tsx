@@ -49,7 +49,7 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/icon-512.svg", sizes: "180x180", type: "image/svg+xml" }],
     other: [
-      { rel: "mask-icon", url: "/icon-512.svg", color: "#09698d" },
+      { rel: "mask-icon", url: "/icon-512.svg", color: "#6a0d6e" },
     ],
   },
   formatDetection: { telephone: false, email: false, address: false },
@@ -88,7 +88,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f5f7fa" },
-    { media: "(prefers-color-scheme: dark)", color: "#09698d" },
+    { media: "(prefers-color-scheme: dark)", color: "#6a0d6e" },
   ],
   colorScheme: "dark light",
   width: "device-width",

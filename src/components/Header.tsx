@@ -54,7 +54,7 @@ export function Header({
             className="flex items-center gap-2 select-none active:scale-95 transition"
             aria-label={t("header.brand")}
           >
-            <span className="text-2xl">🕊️</span>
+            <img src="/logo.svg" alt="" width={36} height={36} className="w-9 h-9 rounded-xl" />
             <span className="font-display font-extrabold text-xl sm:text-2xl">{t("header.brand")}</span>
           </button>
         </div>

@@ -1,22 +1,43 @@
 {
   "id": "/",
-  "name": "زاجل — بيان توضيحي",
+  "name": "زاجل — أسعار العملات",
   "short_name": "زاجل",
-  "description": "بيان توضيحي من زاجل: منصة العملات ليست منصة تداول، وقد تقرر إيقافها نهائياً.",
+  "description": "زاجل — أسعار العملات مقابل الجنيه السوداني، تحديثات وحاسبة تحويل.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait",
   "lang": "ar",
   "dir": "rtl",
-  "background_color": "#0d1117",
-  "theme_color": "#09698d",
-  "categories": ["news", "utilities"],
+  "background_color": "#6a0d6e",
+  "theme_color": "#6a0d6e",
+  "categories": [
+    "finance",
+    "utilities"
+  ],
   "icons": [
-    { "src": "/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icon-maskable-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
   ],
   "prefer_related_applications": false
 }
