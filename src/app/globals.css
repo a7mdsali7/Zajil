@@ -3,9 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-primary: #536779;
-  --color-accent:  #1f94be;
-  --color-deep:    #09698d;
+  --color-primary: #7a5a7e;
+  --color-accent:  #9b2fa0;
+  --color-deep:    #671368;
   --color-gold:    #c9a24a;
 
   /* Market convention: red = price up (ارتفاع), green = price down (انخفاض) */
@@ -14,16 +14,16 @@
   --color-danger:  #f56565;
   --color-success: #48bb78;
 
-  --color-bg:      #f5f7fa;
+  --color-bg:      #faf5fb;
   --color-surface: #ffffff;
-  --color-text:    #1a202c;
-  --color-text2:   #718096;
-  --color-border:  #e2e8f0;
+  --color-text:    #241026;
+  --color-text2:   #7a6480;
+  --color-border:  #eadcf0;
 
   /* Hero gradient — default (light) */
-  --hero-gradient: linear-gradient(135deg, #3ab3d8 0%, #1f7fa3 45%, #0d3d54 100%);
+  --hero-gradient: linear-gradient(135deg, #b04bb5 0%, #7d1a82 45%, #3d0a40 100%);
   --hero-glow-top: rgba(255, 255, 255, 0.35);
-  --hero-glow-bot: rgba(9, 105, 141, 0.25);
+  --hero-glow-bot: rgba(103, 19, 104, 0.25);
 
   --font-display: var(--font-tajawal), sans-serif;
   --font-body:    var(--font-cairo), sans-serif;
@@ -49,15 +49,15 @@
 }
 
 .dark {
-  --color-bg:      #0d1117;
-  --color-surface: #161b22;
-  --color-text:    #e6edf3;
-  --color-text2:   #8b949e;
-  --color-border:  #30363d;
+  --color-bg:      #140716;
+  --color-surface: #1e0f21;
+  --color-text:    #f3e8f5;
+  --color-text2:   #b39bb8;
+  --color-border:  #3a2140;
 
-  --hero-gradient: linear-gradient(135deg, #1f94be 0%, #0b5e82 45%, #051f2e 100%);
+  --hero-gradient: linear-gradient(135deg, #8e2a94 0%, #5c1160 45%, #240626 100%);
   --hero-glow-top: rgba(255, 255, 255, 0.18);
-  --hero-glow-bot: rgba(5, 32, 46, 0.55);
+  --hero-glow-bot: rgba(36, 6, 38, 0.55);
 }
 
 @keyframes fade-up {
@@ -65,8 +65,8 @@
   100% { opacity: 1; transform: translateY(0); }
 }
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(31, 148, 190, 0.45); }
-  50%      { box-shadow: 0 0 0 14px rgba(31, 148, 190, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(155, 47, 160, 0.45); }
+  50%      { box-shadow: 0 0 0 14px rgba(155, 47, 160, 0); }
 }
 @keyframes fade-in {
   from { opacity: 0; }
@@ -114,8 +114,8 @@
   100% { transform: scale(1); }
 }
 @keyframes card-flash-ring {
-  0%   { box-shadow: 0 0 0 0 rgba(31, 148, 190, 0.55); }
-  100% { box-shadow: 0 0 0 16px rgba(31, 148, 190, 0); }
+  0%   { box-shadow: 0 0 0 0 rgba(155, 47, 160, 0.55); }
+  100% { box-shadow: 0 0 0 16px rgba(155, 47, 160, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
