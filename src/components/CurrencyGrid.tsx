@@ -8,13 +8,17 @@ export function CurrencyGrid({
   bkUsdSell,
   bkUsdBuy,
   changes,
+  excludeCode = "USD",
+  onSelect,
 }: {
   currencies: Currency[];
   bkUsdSell: number;
   bkUsdBuy?: number;
   changes: ChangeMap;
+  excludeCode?: string;
+  onSelect?: (code: string) => void;
 }) {
-  const others = currencies.filter((c) => c.code !== "USD");
+  const others = currencies.filter((c) => c.code !== excludeCode);
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
       {others.map((c, i) => {
@@ -28,6 +32,7 @@ export function CurrencyGrid({
             buyPriceInSdg={buyPrice}
             change={changes[c.code] ?? "same"}
             index={i}
+            onSelect={onSelect}
           />
         );
       })}

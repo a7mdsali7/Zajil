@@ -10,11 +10,17 @@ export function HeroPriceCard({
   bkUsdBuy,
   prevBkUsd,
   updatedAt,
+  flag = "🇺🇸",
+  title,
+  code = "BK-USD",
 }: {
   bkUsd: number;
   bkUsdBuy?: number;
   prevBkUsd: number | null;
   updatedAt: number;
+  flag?: string;
+  title?: string;
+  code?: string;
 }) {
   const { show } = useToast();
   const { t, locale } = useLocale();
@@ -50,9 +56,9 @@ export function HeroPriceCard({
       <div className="relative flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-3 text-sm opacity-90">
-            <span className="text-lg">🇺🇸</span>
-            <span className="font-bold">{t("hero.title")}</span>
-            <span className="opacity-70">· BK-USD</span>
+            <span className="text-lg">{flag}</span>
+            <span className="font-bold">{title ?? t("hero.title")}</span>
+            <span className="opacity-70">· {code}</span>
           </div>
 
           <div aria-live="polite" aria-atomic="true">

@@ -1,88 +1,46 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { useState } from "react";
 import type { ChangeDirection, Currency } from "@/lib/types";
 import { formatInt } from "@/lib/utils";
-import { useToast } from "./Toast";
 import { useLocale } from "@/lib/i18n/context";
-
-const COPIED_MS = 1100;
 
 export function CurrencyCard({
   currency,
   priceInSdg,
   buyPriceInSdg,
   index,
+  onSelect,
 }: {
   currency: Currency;
   priceInSdg: number;
   buyPriceInSdg?: number;
   change: ChangeDirection;
   index: number;
+  onSelect?: (code: string) => void;
 }) {
-  const { show } = useToast();
   const { locale, t } = useLocale();
   const displayName = locale === "ar" ? currency.nameAr : currency.name;
-
-  const [copied, setCopied] = useState(false);
-  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (resetTimer.current) clearTimeout(resetTimer.current);
-    },
-    [],
-  );
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(String(Math.round(priceInSdg)));
-      setCopied(false);
-      // next frame → re-trigger animation when tapped again during window
-      requestAnimationFrame(() => setCopied(true));
-      if (resetTimer.current) clearTimeout(resetTimer.current);
-      resetTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
-    } catch {
-      show(t("hero.copyFailed"), "error");
-    }
-  }
+  const [pressed, setPressed] = useState(false);
 
   const alignText = locale === "ar" ? "text-right" : "text-left";
 
   return (
     <button
       type="button"
-      onClick={copy}
+      onClick={() => { setPressed(true); setTimeout(() => onSelect?.(currency.code), 180); }}
       aria-live="polite"
       style={{
-        animation: copied
-          ? "var(--animate-card-copied), var(--animate-card-flash)"
-          : "var(--animate-fade-up)",
-        animationDelay: copied ? "0s, 0s" : `${0.05 + index * 0.03}s`,
-        opacity: copied ? 1 : 0,
+        animation: "var(--animate-fade-up)",
+        animationDelay: `${0.05 + index * 0.03}s`,
+        opacity: 0,
+        transform: pressed ? "scale(0.96)" : undefined,
+        transition: "transform 180ms ease, border-color 200ms ease",
       }}
-      className={`group relative overflow-hidden ${alignText} w-full rounded-2xl p-4 border bg-surface transition-colors duration-200 ${
-        copied
-          ? "border-accent bg-accent/5"
-          : "border-border hover:border-accent/60"
+      className={`group relative overflow-hidden ${alignText} w-full rounded-2xl p-4 border bg-surface ${
+        pressed ? "border-accent bg-accent/10" : "border-border hover:border-accent/60"
       }`}
     >
-      {/* Copied overlay — monospace stamp + check, slides in from edge */}
-      <div
-        aria-hidden={!copied}
-        className={`pointer-events-none absolute top-2.5 ${
-          locale === "ar" ? "left-2.5" : "right-2.5"
-        } transition-all duration-300 ${
-          copied ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-1"
-        }`}
-      >
-        <span className="inline-flex items-center gap-1 rounded-full bg-accent text-white px-2 py-0.5 font-mono text-[10px] tracking-[0.22em] uppercase shadow-lg shadow-accent/30">
-          <Check size={10} strokeWidth={3} />
-          {t("card.copiedShort")}
-        </span>
-      </div>
-
       <div>
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xl leading-none shrink-0">{currency.flag}</span>
@@ -100,7 +58,7 @@ export function CurrencyCard({
           <div className="text-[10px] font-bold text-text2">{t("price.sell")}</div>
           <div
             className={`font-display font-extrabold text-base sm:text-xl leading-tight whitespace-nowrap transition-colors ${
-              copied ? "text-accent" : "text-text"
+              pressed ? "text-accent" : "text-text"
             }`}
           >
             <span className="num">{formatInt(priceInSdg, locale)}</span>

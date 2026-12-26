@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Header } from "./Header";
 import { HeroPriceCard } from "./HeroPriceCard";
 import { LiveClock } from "./LiveClock";
@@ -10,11 +11,40 @@ import { orderedEnabledCurrencies } from "@/lib/currencies";
 import { useLocale } from "@/lib/i18n/context";
 import { useSnapshot } from "./SnapshotProvider";
 
+const SELECTED_KEY = "zajil-main-currency";
+
 export function HomeView() {
   const { t, locale } = useLocale();
   const { ready, snapshot, prevBkUsd, changes } = useSnapshot();
+  const [selectedCode, setSelectedCode] = useState("USD");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SELECTED_KEY);
+      if (saved) setSelectedCode(saved);
+    } catch {}
+  }, []);
+
   const visibleCurrencies = orderedEnabledCurrencies(snapshot);
-  const gridCount = visibleCurrencies.filter((c) => c.code !== "USD").length;
+  const selected =
+    visibleCurrencies.find((c) => c.code === selectedCode) ??
+    visibleCurrencies.find((c) => c.code === "USD") ??
+    visibleCurrencies[0];
+  const gridCount = visibleCurrencies.filter((c) => c.code !== selected?.code).length;
+
+  const sellUsd = snapshot.bkUsdSell ?? snapshot.bkUsd;
+  const buyUsd = snapshot.bkUsdBuy;
+  const heroSell = selected ? sellUsd * selected.rateToUsd : sellUsd;
+  const heroBuy = selected && buyUsd != null ? buyUsd * selected.rateToUsd : undefined;
+  const heroPrev = selected && prevBkUsd != null ? prevBkUsd * selected.rateToUsd : null;
+
+  function select(code: string) {
+    setSelectedCode(code);
+    try {
+      localStorage.setItem(SELECTED_KEY, code);
+    } catch {}
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   if (!ready) {
     return (
@@ -32,8 +62,22 @@ export function HomeView() {
         <div className="mb-4">
           <InstallAppButton variant="banner" />
         </div>
-        <div className="mb-6 sm:mb-8">
-          <HeroPriceCard bkUsd={snapshot.bkUsdSell ?? snapshot.bkUsd} bkUsdBuy={snapshot.bkUsdBuy} prevBkUsd={prevBkUsd} updatedAt={snapshot.updatedAt} />
+        <div className="mb-6 sm:mb-8" key={selected?.code}>
+          <HeroPriceCard
+            bkUsd={heroSell}
+            bkUsdBuy={heroBuy}
+            prevBkUsd={heroPrev}
+            updatedAt={snapshot.updatedAt}
+            flag={selected?.flag}
+            title={
+              selected && selected.code !== "USD"
+                ? locale === "ar"
+                  ? selected.nameAr
+                  : selected.name
+                : undefined
+            }
+            code={selected && selected.code !== "USD" ? selected.code : undefined}
+          />
         </div>
 
         <div
@@ -48,9 +92,11 @@ export function HomeView() {
 
         <CurrencyGrid
           currencies={visibleCurrencies}
-          bkUsdSell={snapshot.bkUsdSell ?? snapshot.bkUsd}
-          bkUsdBuy={snapshot.bkUsdBuy}
+          bkUsdSell={sellUsd}
+          bkUsdBuy={buyUsd}
           changes={changes}
+          excludeCode={selected?.code}
+          onSelect={select}
         />
       </main>
       <SiteFooter />
