@@ -224,9 +224,77 @@ async function handlePost(request: Request, env: Env) {
   return json({ current: next.current, previous: next.previous });
 }
 
+
+// ---- Auto-update from Telegram channel @sudan_xe (USD buy/sell only) ----
+const AUTO_KEY = "auto:enabled";
+
+async function isAutoEnabled(env: Env): Promise<boolean> {
+  const v = await env.ZAJIL_KV.get(AUTO_KEY);
+  return v !== "0";
+}
+
+async function handleAuto(request: Request, env: Env) {
+  if (request.method === "GET") {
+    return json({ enabled: await isAutoEnabled(env) });
+  }
+  const expected = env.ZAJIL_ADMIN_PASSWORD;
+  if (!expected) return json({ error: "server not configured" }, { status: 500 });
+  if ((request.headers.get("x-zajil-password") ?? "") !== expected) {
+    return json({ error: "unauthorized" }, { status: 401 });
+  }
+  let body: { enabled?: boolean };
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "invalid json" }, { status: 400 });
+  }
+  await env.ZAJIL_KV.put(AUTO_KEY, body.enabled ? "1" : "0");
+  return json({ enabled: !!body.enabled });
+}
+
+async function autoUpdateFromChannel(env: Env) {
+  if (!(await isAutoEnabled(env))) return;
+  const res = await fetch("https://t.me/s/sudan_xe", {
+    headers: { "user-agent": "Mozilla/5.0 (compatible; ZajilBot/1.0)" },
+  });
+  if (!res.ok) return;
+  const html = await res.text();
+  const matches = [...html.matchAll(/الدولار:\s*شراء\s*([\d,]+)\s*\|\s*بيع\s*([\d,]+)/g)];
+  if (matches.length === 0) return;
+  const last = matches[matches.length - 1];
+  const buy = Number(last[1].replace(/,/g, ""));
+  const sell = Number(last[2].replace(/,/g, ""));
+  // sanity: plausible range, sell above buy, spread not absurd
+  if (!Number.isFinite(buy) || !Number.isFinite(sell)) return;
+  if (buy < 5000 || sell > 30000 || sell <= buy || sell - buy > 2000) return;
+
+  const existing =
+    (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
+  if (!existing.current) return;
+  const curSell = existing.current.bkUsdSell ?? existing.current.bkUsd;
+  const curBuy = existing.current.bkUsdBuy;
+  if (curSell === sell && curBuy === buy) return;
+
+  const nextSnapshot: Snapshot = {
+    ...existing.current,
+    bkUsd: sell,
+    bkUsdSell: sell,
+    bkUsdBuy: buy,
+    updatedAt: Date.now(),
+  };
+  await env.ZAJIL_KV.put(
+    KEY,
+    JSON.stringify({ current: nextSnapshot, previous: existing.current }),
+  );
+  await notifyPriceChange(env, curSell, sell);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/api/auto") {
+      return handleAuto(request, env);
+    }
     if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
       return handlePushSubscribe(request, env);
     }
@@ -236,5 +304,8 @@ export default {
       return new Response("method not allowed", { status: 405 });
     }
     return env.ASSETS.fetch(request);
+  },
+  async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
+    await autoUpdateFromChannel(env);
   },
 } satisfies ExportedHandler<Env>;

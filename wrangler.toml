@@ -11,3 +11,6 @@ not_found_handling = "404-page"
 [[kv_namespaces]]
 binding = "ZAJIL_KV"
 id = "ab2e6023c1c74654bd760d36f0b9fcde"
+
+[triggers]
+crons = ["*/10 3-10 * * 0-4,6"]

@@ -39,6 +39,31 @@ export function AdminPage() {
   const [disabled, setDisabled] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [autoEnabled, setAutoEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auto")
+      .then((r) => r.json())
+      .then((d) => setAutoEnabled(!!d.enabled))
+      .catch(() => setAutoEnabled(null));
+  }, []);
+
+  async function toggleAuto() {
+    if (autoEnabled == null) return;
+    const next = !autoEnabled;
+    try {
+      const res = await fetch("/api/auto", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-zajil-password": password },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (!res.ok) throw new Error("failed");
+      setAutoEnabled(next);
+      show(next ? t("admin.autoOn") : t("admin.autoOff"), "success");
+    } catch {
+      show(t("hero.copyFailed"), "error");
+    }
+  }
 
   useEffect(() => {
     if (!ready) return;
@@ -336,6 +361,30 @@ export function AdminPage() {
                 })}
               </ul>
             </section>
+
+            <div className="rounded-2xl border border-border bg-surface p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-bold text-sm">{t("admin.auto")}</div>
+                <div className="text-xs text-text2 mt-0.5">
+                  {autoEnabled == null ? "…" : autoEnabled ? t("admin.autoOn") : t("admin.autoOff")}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={toggleAuto}
+                disabled={autoEnabled == null}
+                aria-pressed={!!autoEnabled}
+                className={`shrink-0 w-14 h-8 rounded-full transition relative ${
+                  autoEnabled ? "bg-accent" : "bg-border"
+                }`}
+              >
+                <span
+                  className={`absolute top-1 w-6 h-6 rounded-full bg-white transition-all ${
+                    autoEnabled ? "start-7" : "start-1"
+                  }`}
+                />
+              </button>
+            </div>
 
             <button
               type="button"
