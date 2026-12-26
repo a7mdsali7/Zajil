@@ -58,6 +58,12 @@ export function AdminPage() {
       const res = await fetch("/api/stats", {
         headers: { "x-zajil-password": password },
       });
+      if (res.status === 401) {
+        setUnlocked(false);
+        setPassword("");
+        show(t("admin.wrongPassword"), "error");
+        return;
+      }
       if (!res.ok) throw new Error("stats");
       setStats(await res.json());
     } catch {
@@ -206,9 +212,21 @@ export function AdminPage() {
         {!unlocked ? (
           <form
             style={{ animation: "var(--animate-scale-in)" }}
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              setUnlocked(true);
+              try {
+                const res = await fetch("/api/stats", {
+                  headers: { "x-zajil-password": password },
+                });
+                if (res.status === 401) {
+                  show(t("admin.wrongPassword"), "error");
+                  return;
+                }
+                if (res.ok) setStats(await res.json());
+                setUnlocked(true);
+              } catch {
+                setUnlocked(true);
+              }
             }}
             className="rounded-3xl border border-border bg-surface p-6 sm:p-8 space-y-4 shadow-xl shadow-black/5 dark:shadow-black/30"
           >
