@@ -83,17 +83,15 @@ export function CurrencyCard({
         </span>
       </div>
 
-      <div className="flex items-start justify-between gap-2">
+      <div>
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xl">{currency.flag}</span>
-          <div className="min-w-0">
-            <div className="font-display font-extrabold text-base sm:text-lg leading-tight truncate text-text">
-              {displayName}
-            </div>
-            <div className="text-[10px] tracking-[0.15em] text-text2 mt-0.5 font-mono">
-              {currency.code}
-            </div>
+          <span className="text-xl leading-none shrink-0">{currency.flag}</span>
+          <div className="font-display font-extrabold text-base sm:text-lg leading-tight truncate text-text">
+            {displayName}
           </div>
+        </div>
+        <div className="text-[10px] tracking-[0.15em] text-text2 mt-1 font-mono ps-8">
+          {currency.code}
         </div>
       </div>
 
