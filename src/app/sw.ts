@@ -59,10 +59,8 @@ self.addEventListener("push", (event) => {
         const current = data?.current;
         if (!current) return;
         const sell = current.bkUsdSell ?? current.bkUsd;
-        const cache = await caches.open("zajil-push-state");
-        const lastRes = await cache.match("/last-sell");
-        const last = lastRes ? Number(await lastRes.text()) : null;
-        await cache.put("/last-sell", new Response(String(sell)));
+        const prevSnap = data?.previous;
+        const last = prevSnap ? (prevSnap.bkUsdSell ?? prevSnap.bkUsd) : null;
         const fmt = (n: number) =>
           new Intl.NumberFormat("ar-EG-u-nu-arab").format(Math.round(n)).replace(/٬/g, ",");
         if (last == null || sell === last) {
