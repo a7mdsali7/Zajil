@@ -1,0 +1,13 @@
+name = "zajil"
+main = "worker/index.ts"
+compatibility_date = "2026-04-09"
+account_id = "6789a7ce897d323f3170d6b4ea6036f6"
+
+[assets]
+directory = "./out"
+binding = "ASSETS"
+not_found_handling = "404-page"
+
+[[kv_namespaces]]
+binding = "ZAJIL_KV"
+id = "833bb9ff452a4cb48999b9ebf48ee5d1"

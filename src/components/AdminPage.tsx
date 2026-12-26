@@ -1,0 +1,501 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowDown,
+  ArrowUp,
+  Eye,
+  EyeOff,
+  Lock,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Header } from "./Header";
+import { SiteFooter } from "./SiteFooter";
+import type { Currency, PriceSnapshot } from "@/lib/types";
+import { useToast } from "./Toast";
+import { storage, AuthError } from "@/lib/storage";
+import { useLocale } from "@/lib/i18n/context";
+import { currencyPool } from "@/lib/currencies";
+import { useSnapshot } from "./SnapshotProvider";
+
+const USD = "USD";
+
+export function AdminPage() {
+  const { show } = useToast();
+  const { t, locale } = useLocale();
+  const router = useRouter();
+  const { ready, snapshot, handleSaved } = useSnapshot();
+
+  const [unlocked, setUnlocked] = useState(false);
+  const [password, setPassword] = useState("");
+  const [bk, setBk] = useState("");
+  const [currencies, setCurrencies] = useState<Currency[]>([]);
+  const [order, setOrder] = useState<string[]>([]);
+  const [disabled, setDisabled] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  useEffect(() => {
+    if (!ready) return;
+    setBk(String(snapshot.bkUsd));
+    const pool = currencyPool(snapshot);
+    setCurrencies(pool.map((c) => ({ ...c })));
+
+    const knownCodes = new Set(pool.map((c) => c.code));
+    const seen = new Set<string>();
+    const initialOrder: string[] = [];
+    for (const code of snapshot.order ?? []) {
+      if (knownCodes.has(code) && !seen.has(code)) {
+        initialOrder.push(code);
+        seen.add(code);
+      }
+    }
+    for (const c of pool) if (!seen.has(c.code)) initialOrder.push(c.code);
+    setOrder(initialOrder);
+    setDisabled(new Set((snapshot.disabled ?? []).filter((c) => c !== USD && knownCodes.has(c))));
+  }, [ready, snapshot]);
+
+  function move(code: string, delta: -1 | 1) {
+    setOrder((prev) => {
+      const i = prev.indexOf(code);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const next = prev.slice();
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  }
+
+  function toggleDisabled(code: string) {
+    if (code === USD) return;
+    setDisabled((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
+  }
+
+  function addCurrency(c: Currency) {
+    setCurrencies((prev) => [...prev, c]);
+    setOrder((prev) => [...prev, c.code]);
+  }
+
+  function removeCurrency(code: string) {
+    if (code === USD) return;
+    if (!confirm(t("admin.removeConfirm", { code }))) return;
+    setCurrencies((prev) => prev.filter((c) => c.code !== code));
+    setOrder((prev) => prev.filter((c) => c !== code));
+    setDisabled((prev) => {
+      if (!prev.has(code)) return prev;
+      const next = new Set(prev);
+      next.delete(code);
+      return next;
+    });
+  }
+
+  async function save() {
+    setSaving(true);
+    try {
+      const next: PriceSnapshot = {
+        bkUsd: Number(bk),
+        updatedAt: Date.now(),
+        currencies,
+        order,
+        disabled: Array.from(disabled),
+      };
+      const saved = await storage.save(next, password);
+      handleSaved(saved);
+      show(t("admin.saved"), "success");
+      router.push("/");
+    } catch (e) {
+      if (e instanceof AuthError) {
+        setUnlocked(false);
+        setPassword("");
+        show(t("admin.wrongPassword"), "error");
+      } else {
+        show(e instanceof Error ? e.message : t("admin.unknownError"), "error");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const byCode = new Map(currencies.map((c) => [c.code, c]));
+  const existingCodes = new Set(currencies.map((c) => c.code));
+
+  return (
+    <>
+      <Header backHref="/" />
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        <header
+          style={{ animation: "var(--animate-fade-up)" }}
+          className="mb-6 sm:mb-8 flex items-start justify-between gap-4"
+        >
+          <div>
+            <div className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2 mb-1.5 flex items-center gap-2">
+              <Lock size={10} className="text-accent" />
+              {t("admin.locked")}
+            </div>
+            <h1 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight leading-[0.95]">
+              {t("admin.title")}
+            </h1>
+            <p className="mt-2 text-text2 text-sm sm:text-base max-w-md">{t("admin.subtitle")}</p>
+          </div>
+        </header>
+
+        {!unlocked ? (
+          <form
+            style={{ animation: "var(--animate-scale-in)" }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              setUnlocked(true);
+            }}
+            className="rounded-3xl border border-border bg-surface p-6 sm:p-8 space-y-4 shadow-xl shadow-black/5 dark:shadow-black/30"
+          >
+            <label className="block">
+              <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+                {t("admin.password")}
+              </span>
+              <input
+                type="password"
+                autoFocus
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mt-2 w-full rounded-xl px-4 py-3 bg-bg border border-border font-mono tracking-widest outline-none focus:border-accent transition"
+                placeholder="••••••••"
+              />
+            </label>
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-accent hover:bg-deep text-white font-bold py-3 transition inline-flex items-center justify-center gap-2"
+            >
+              <Lock size={16} />
+              {t("admin.enter")}
+            </button>
+          </form>
+        ) : (
+          <div style={{ animation: "var(--animate-scale-in)" }} className="space-y-5">
+            <div className="rounded-3xl border border-accent/30 bg-gradient-to-br from-accent/5 to-deep/10 p-5 sm:p-7">
+              <label className="block">
+                <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+                  {t("admin.bkPrice")}
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={bk}
+                  onChange={(e) => setBk(e.target.value.replace(/[^\d.]/g, ""))}
+                  dir="ltr"
+                  className="mt-2 w-full bg-transparent font-display font-extrabold text-4xl sm:text-6xl tnum tracking-tight outline-none"
+                />
+              </label>
+            </div>
+
+            <section className="rounded-2xl border border-border bg-surface overflow-hidden">
+              <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="font-bold text-sm">{t("admin.currencies")}</h2>
+                  <p className="text-xs text-text2 mt-0.5">{t("admin.currenciesHint")}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDialogOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 text-accent px-3 py-1.5 text-xs font-bold hover:bg-accent/20 transition active:scale-95"
+                  >
+                    <Plus size={14} />
+                    {t("admin.addCurrency")}
+                  </button>
+                </div>
+              </div>
+              <ul className="divide-y divide-border">
+                {order.map((code, i) => {
+                  const c = byCode.get(code);
+                  if (!c) return null;
+                  const isDisabled = disabled.has(code);
+                  const isUsd = code === USD;
+                  const atTop = i === 0;
+                  const atBottom = i === order.length - 1;
+                  return (
+                    <li
+                      key={code}
+                      className={
+                        "flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-3 transition " +
+                        (isDisabled ? "opacity-50" : "")
+                      }
+                    >
+                      <div className="flex flex-col">
+                        <button
+                          type="button"
+                          aria-label={t("admin.moveUp")}
+                          title={t("admin.moveUp")}
+                          disabled={atTop}
+                          onClick={() => move(code, -1)}
+                          className="w-7 h-5 grid place-items-center rounded-t-md border border-border bg-bg hover:border-accent hover:text-accent disabled:opacity-30 disabled:cursor-not-allowed transition active:scale-95"
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t("admin.moveDown")}
+                          title={t("admin.moveDown")}
+                          disabled={atBottom}
+                          onClick={() => move(code, 1)}
+                          className="w-7 h-5 grid place-items-center rounded-b-md border border-t-0 border-border bg-bg hover:border-accent hover:text-accent disabled:opacity-30 disabled:cursor-not-allowed transition active:scale-95"
+                        >
+                          <ArrowDown size={12} />
+                        </button>
+                      </div>
+
+                      <div className="flex-1 min-w-0 flex items-center gap-2">
+                        <span className="text-xl sm:text-2xl shrink-0">{c.flag}</span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold truncate">
+                            {locale === "ar" ? c.nameAr : c.name}
+                          </div>
+                          <div className="font-mono text-[10px] tracking-wider uppercase text-text2">
+                            {c.code}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        aria-label={t("admin.rate")}
+                        title={t("admin.rate")}
+                        dir="ltr"
+                        className="w-20 sm:w-28 rounded-lg px-2 sm:px-3 py-2 bg-bg border border-border font-mono text-sm tnum text-center text-text2"
+                      >
+                        {c.rateToUsd.toFixed(4)}
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label={
+                          isUsd
+                            ? t("admin.usdLocked")
+                            : isDisabled
+                              ? t("admin.disabled")
+                              : t("admin.enabled")
+                        }
+                        title={
+                          isUsd
+                            ? t("admin.usdLocked")
+                            : isDisabled
+                              ? t("admin.disabled")
+                              : t("admin.enabled")
+                        }
+                        disabled={isUsd}
+                        onClick={() => toggleDisabled(code)}
+                        className={
+                          "w-9 h-9 grid place-items-center rounded-lg border transition active:scale-95 " +
+                          (isUsd
+                            ? "border-border bg-bg text-text2 cursor-not-allowed"
+                            : isDisabled
+                              ? "border-border bg-bg text-text2 hover:border-accent hover:text-accent"
+                              : "border-accent/40 bg-accent/10 text-accent hover:bg-accent/20")
+                        }
+                      >
+                        {isDisabled ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+
+                      {isUsd ? null : (
+                        <button
+                          type="button"
+                          aria-label={t("admin.remove")}
+                          title={t("admin.remove")}
+                          onClick={() => removeCurrency(code)}
+                          className="w-9 h-9 grid place-items-center rounded-lg border border-border bg-bg text-text2 hover:border-red-400 hover:text-red-400 transition active:scale-95"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={save}
+              className="w-full rounded-xl bg-accent hover:bg-deep disabled:opacity-60 text-white font-bold py-4 transition inline-flex items-center justify-center gap-2 text-base"
+            >
+              <Save size={18} />
+              {saving ? t("admin.saving") : t("admin.save")}
+            </button>
+          </div>
+        )}
+      </main>
+      <SiteFooter />
+
+      {dialogOpen ? (
+        <AddCurrencyDialog
+          existingCodes={existingCodes}
+          onCancel={() => setDialogOpen(false)}
+          onAdd={(c) => {
+            addCurrency(c);
+            setDialogOpen(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function AddCurrencyDialog({
+  existingCodes,
+  onCancel,
+  onAdd,
+}: {
+  existingCodes: Set<string>;
+  onCancel: () => void;
+  onAdd: (c: Currency) => void;
+}) {
+  const { t } = useLocale();
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [nameAr, setNameAr] = useState("");
+  const [flag, setFlag] = useState("");
+
+  const normalizedCode = code.trim().toUpperCase();
+  const codeTaken = normalizedCode.length > 0 && existingCodes.has(normalizedCode);
+  const canSubmit =
+    normalizedCode.length >= 2 &&
+    normalizedCode.length <= 6 &&
+    !codeTaken &&
+    name.trim().length > 0 &&
+    nameAr.trim().length > 0 &&
+    flag.trim().length > 0;
+
+  function submit() {
+    if (!canSubmit) return;
+    onAdd({
+      code: normalizedCode,
+      name: name.trim(),
+      nameAr: nameAr.trim(),
+      flag: flag.trim(),
+      rateToUsd: 1,
+    });
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 grid place-items-center p-4 bg-black/60 backdrop-blur-sm"
+      onClick={onCancel}
+    >
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+        style={{ animation: "var(--animate-scale-in)" }}
+        className="w-full max-w-md rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-2xl shadow-black/30 space-y-4"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2 mb-1">
+              {t("admin.addCurrency")}
+            </div>
+            <h3 className="font-display font-extrabold text-xl">{t("admin.newCurrency")}</h3>
+          </div>
+          <button
+            type="button"
+            aria-label={t("admin.cancel")}
+            onClick={onCancel}
+            className="w-9 h-9 grid place-items-center rounded-lg border border-border bg-bg hover:border-accent hover:text-accent transition active:scale-95"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3">
+          <label className="block col-span-2">
+            <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+              {t("admin.code")}
+            </span>
+            <input
+              autoFocus
+              type="text"
+              value={code}
+              onChange={(e) =>
+                setCode(e.target.value.replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, 6))
+              }
+              dir="ltr"
+              placeholder={t("admin.codePlaceholder")}
+              className="mt-1.5 w-full rounded-lg px-3 py-2 bg-bg border border-border font-mono tracking-widest outline-none focus:border-accent transition"
+            />
+          </label>
+          <label className="block">
+            <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+              {t("admin.flag")}
+            </span>
+            <input
+              type="text"
+              value={flag}
+              onChange={(e) => setFlag(e.target.value)}
+              placeholder={t("admin.flagPlaceholder")}
+              className="mt-1.5 w-full rounded-lg px-3 py-2 bg-bg border border-border text-2xl text-center outline-none focus:border-accent transition"
+            />
+          </label>
+        </div>
+
+        {codeTaken ? <p className="text-xs text-red-400 -mt-2">{t("admin.codeTaken")}</p> : null}
+
+        <label className="block">
+          <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+            {t("admin.nameEn")}
+          </span>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            dir="ltr"
+            placeholder={t("admin.nameEnPlaceholder")}
+            className="mt-1.5 w-full rounded-lg px-3 py-2 bg-bg border border-border outline-none focus:border-accent transition"
+          />
+        </label>
+
+        <label className="block">
+          <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+            {t("admin.nameAr")}
+          </span>
+          <input
+            type="text"
+            value={nameAr}
+            onChange={(e) => setNameAr(e.target.value)}
+            dir="rtl"
+            placeholder={t("admin.nameArPlaceholder")}
+            className="mt-1.5 w-full rounded-lg px-3 py-2 bg-bg border border-border outline-none focus:border-accent transition"
+          />
+        </label>
+
+        <div className="flex items-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 rounded-xl border border-border bg-bg hover:border-accent hover:text-accent font-bold py-2.5 transition active:scale-95"
+          >
+            {t("admin.cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            className="flex-1 rounded-xl bg-accent hover:bg-deep disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2.5 transition inline-flex items-center justify-center gap-1.5 active:scale-95"
+          >
+            <Plus size={16} />
+            {t("admin.add")}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
