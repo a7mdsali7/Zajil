@@ -47,3 +47,56 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
+// Price push: payload-less — fetch the latest snapshot and compare with
+// the last sell price this device was notified about (kept in Cache).
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const res = await fetch("/api/snapshot", { cache: "no-store" });
+        const data = await res.json();
+        const current = data?.current;
+        if (!current) return;
+        const sell = current.bkUsdSell ?? current.bkUsd;
+        const cache = await caches.open("zajil-push-state");
+        const lastRes = await cache.match("/last-sell");
+        const last = lastRes ? Number(await lastRes.text()) : null;
+        await cache.put("/last-sell", new Response(String(sell)));
+        const fmt = (n: number) =>
+          new Intl.NumberFormat("ar-EG-u-nu-arab").format(Math.round(n)).replace(/٬/g, ",");
+        if (last == null || sell === last) {
+          await self.registration.showNotification("زاجل — أسعار العملات", {
+            body: `سعر بيع الدولار ${fmt(sell)} ج.س`,
+            icon: "/icon-192.svg",
+            badge: "/icon-192.svg",
+            dir: "rtl",
+            lang: "ar",
+            tag: "zajil-price",
+          });
+          return;
+        }
+        const diff = sell - last;
+        await self.registration.showNotification(
+          diff > 0 ? "📈 زيادة في سعر الدولار" : "📉 نقصان في سعر الدولار",
+          {
+            body: `سعر البيع بقى ${fmt(sell)} ج.س بدل ${fmt(last)} ج.س (${diff > 0 ? "+" : "−"}${fmt(Math.abs(diff))})`,
+            icon: "/icon-192.svg",
+            badge: "/icon-192.svg",
+            dir: "rtl",
+            lang: "ar",
+            tag: diff > 0 ? "zajil-price-up" : "zajil-price-down",
+          },
+        );
+      } catch {
+        await self.registration.showNotification("زاجل — تحديث الأسعار", {
+          body: "اتغيّر سعر الدولار، افتح التطبيق للتفاصيل.",
+          icon: "/icon-192.svg",
+          dir: "rtl",
+          lang: "ar",
+          tag: "zajil-price",
+        });
+      }
+    })(),
+  );
+});

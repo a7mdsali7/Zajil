@@ -53,3 +53,39 @@ export async function showPriceNotification(title: string, body: string, tag: st
     new Notification(title, options);
   } catch {}
 }
+
+export const VAPID_PUBLIC_KEY =
+  "BLOdbYoTSVnTJYWi9gvVB6XhsWFoc092_GZ6hVwPd1r4dGNAVt6VOQUIe1RiA7pWHAw42RGs8mVn0BjokNTL13k";
+
+function urlBase64ToUint8Array(base64: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const b64 = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(b64);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+// Register this device for server push so price alerts arrive even when
+// the app is closed. Safe to call repeatedly; prefs sync to the server.
+export async function syncPushSubscription(prefs: NotifyPrefs): Promise<boolean> {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+    if (!("Notification" in window) || Notification.permission !== "granted") return false;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && (prefs.up || prefs.down)) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
+      });
+    }
+    if (!sub) return false;
+    const res = await fetch("/api/push/subscribe", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ subscription: sub.toJSON(), prefs }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

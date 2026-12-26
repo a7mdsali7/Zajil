@@ -3,6 +3,7 @@
 interface Env {
   ASSETS: Fetcher;
   ZAJIL_KV: KVNamespace;
+  ZAJIL_VAPID_PRIVATE_JWK?: string;
   ZAJIL_ADMIN_PASSWORD: string;
 }
 
@@ -74,6 +75,117 @@ function isValidSnapshot(x: unknown): x is Snapshot {
   return true;
 }
 
+
+// ---- Web Push (payload-less; the service worker fetches the snapshot) ----
+const VAPID_PUBLIC_KEY =
+  "BLOdbYoTSVnTJYWi9gvVB6XhsWFoc092_GZ6hVwPd1r4dGNAVt6VOQUIe1RiA7pWHAw42RGs8mVn0BjokNTL13k";
+const VAPID_SUBJECT = "mailto:zajil.post@gmail.com";
+
+type PushSub = {
+  endpoint: string;
+  prefs: { up: boolean; down: boolean };
+};
+
+function b64url(bytes: ArrayBuffer | Uint8Array): string {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let bin = "";
+  for (const b of arr) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function vapidAuthHeader(env: Env, endpoint: string): Promise<string | null> {
+  if (!env.ZAJIL_VAPID_PRIVATE_JWK) return null;
+  let jwk: JsonWebKey;
+  try {
+    jwk = JSON.parse(env.ZAJIL_VAPID_PRIVATE_JWK);
+  } catch {
+    return null;
+  }
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  const aud = new URL(endpoint).origin;
+  const header = b64url(new TextEncoder().encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const payload = b64url(
+    new TextEncoder().encode(
+      JSON.stringify({
+        aud,
+        exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+        sub: VAPID_SUBJECT,
+      }),
+    ),
+  );
+  const signingInput = `${header}.${payload}`;
+  const sig = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    key,
+    new TextEncoder().encode(signingInput),
+  );
+  return `vapid t=${signingInput}.${b64url(sig)}, k=${VAPID_PUBLIC_KEY}`;
+}
+
+async function subKey(endpoint: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return `pushsub:${b64url(hash)}`;
+}
+
+async function handlePushSubscribe(request: Request, env: Env) {
+  let body: { subscription?: { endpoint?: string }; prefs?: { up?: boolean; down?: boolean } };
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "invalid json" }, { status: 400 });
+  }
+  const endpoint = body.subscription?.endpoint;
+  if (!endpoint || typeof endpoint !== "string" || !endpoint.startsWith("https://")) {
+    return json({ error: "invalid subscription" }, { status: 400 });
+  }
+  const prefs = { up: !!body.prefs?.up, down: !!body.prefs?.down };
+  const key = await subKey(endpoint);
+  if (!prefs.up && !prefs.down) {
+    await env.ZAJIL_KV.delete(key);
+    return json({ ok: true, removed: true });
+  }
+  const sub: PushSub = { endpoint, prefs };
+  await env.ZAJIL_KV.put(key, JSON.stringify(sub));
+  return json({ ok: true });
+}
+
+async function notifyPriceChange(env: Env, oldSell: number, newSell: number) {
+  const diff = newSell - oldSell;
+  if (diff === 0 || !env.ZAJIL_VAPID_PRIVATE_JWK) return;
+  const list = await env.ZAJIL_KV.list({ prefix: "pushsub:" });
+  await Promise.all(
+    list.keys.map(async ({ name }) => {
+      const sub = await env.ZAJIL_KV.get<PushSub>(name, "json");
+      if (!sub) return;
+      if (diff > 0 && !sub.prefs.up) return;
+      if (diff < 0 && !sub.prefs.down) return;
+      const auth = await vapidAuthHeader(env, sub.endpoint);
+      if (!auth) return;
+      try {
+        const res = await fetch(sub.endpoint, {
+          method: "POST",
+          headers: {
+            Authorization: auth,
+            TTL: "86400",
+            Urgency: "high",
+          },
+        });
+        if (res.status === 404 || res.status === 410) {
+          await env.ZAJIL_KV.delete(name);
+        }
+      } catch {
+        // push service unreachable — keep the subscription
+      }
+    }),
+  );
+}
+
 async function handleGet(env: Env) {
   const stored =
     (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
@@ -104,12 +216,20 @@ async function handlePost(request: Request, env: Env) {
     (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
   const next: Stored = { current: body, previous: existing.current };
   await env.ZAJIL_KV.put(KEY, JSON.stringify(next));
+  if (existing.current) {
+    const oldSell = existing.current.bkUsdSell ?? existing.current.bkUsd;
+    const newSell = body.bkUsdSell ?? body.bkUsd;
+    await notifyPriceChange(env, oldSell, newSell);
+  }
   return json({ current: next.current, previous: next.previous });
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
+      return handlePushSubscribe(request, env);
+    }
     if (url.pathname === "/api/snapshot") {
       if (request.method === "GET") return handleGet(env);
       if (request.method === "POST") return handlePost(request, env);

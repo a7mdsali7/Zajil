@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell, BellRing, TrendingDown, TrendingUp } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
-import { loadNotifyPrefs, saveNotifyPrefs, type NotifyPrefs } from "@/lib/notify";
+import { loadNotifyPrefs, saveNotifyPrefs, syncPushSubscription, type NotifyPrefs } from "@/lib/notify";
 
 export function NotificationToggle() {
   const { t } = useLocale();
@@ -13,7 +13,9 @@ export function NotificationToggle() {
   const boxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setPrefs(loadNotifyPrefs());
+    const saved = loadNotifyPrefs();
+    setPrefs(saved);
+    if (saved.up || saved.down) void syncPushSubscription(saved);
     setPermission("Notification" in window ? Notification.permission : "unsupported");
     const onDoc = (e: MouseEvent) => {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
@@ -33,6 +35,7 @@ export function NotificationToggle() {
     }
     setPrefs(next);
     saveNotifyPrefs(next);
+    void syncPushSubscription(next);
   }
 
   return (
