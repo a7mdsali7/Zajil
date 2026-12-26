@@ -5,6 +5,7 @@ import { Header } from "./Header";
 import { HeroPriceCard } from "./HeroPriceCard";
 import { LiveClock } from "./LiveClock";
 import { CurrencyGrid } from "./CurrencyGrid";
+import { LogoLoader } from "./LogoLoader";
 import { SiteFooter } from "./SiteFooter";
 import { InstallAppButton } from "./InstallAppButton";
 import { orderedEnabledCurrencies } from "@/lib/currencies";
@@ -47,11 +48,7 @@ export function HomeView() {
   }
 
   if (!ready) {
-    return (
-      <div className="min-h-screen grid place-items-center">
-        <div className="text-5xl animate-pulse">🕊️</div>
-      </div>
-    );
+    return <LogoLoader label={locale === "ar" ? "جارٍ التحميل" : "Loading"} />;
   }
 
   return (

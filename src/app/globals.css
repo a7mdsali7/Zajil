@@ -166,3 +166,98 @@ button, [role="button"] { touch-action: manipulation; }
 ::view-transition-new(root) {
   animation-duration: 0.35s;
 }
+
+/* Zajil logo loader */
+.zajil-wing-top {
+  transform-box: view-box;
+  transform-origin: 1100px 1050px;
+  animation: zajil-flap-top 1.6s ease-in-out infinite alternate;
+}
+.zajil-wing-bottom {
+  transform-box: view-box;
+  transform-origin: 1100px 1050px;
+  animation: zajil-flap-bottom 1.6s ease-in-out infinite alternate;
+}
+.zajil-bird-group {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: zajil-breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes zajil-flap-top {
+  from { transform: rotate(-5deg); }
+  to { transform: rotate(4deg); }
+}
+@keyframes zajil-flap-bottom {
+  from { transform: rotate(4deg); }
+  to { transform: rotate(-5deg); }
+}
+@keyframes zajil-breathe {
+  from { transform: translateY(0) scale(1); }
+  to { transform: translateY(-8px) scale(1.02); }
+}
+.zajil-dots::after {
+  content: "";
+  animation: zajil-dots 1.2s steps(4, end) infinite;
+}
+@keyframes zajil-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75%, 100% { content: "..."; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zajil-wing-top, .zajil-wing-bottom, .zajil-bird-group, .zajil-dots::after {
+    animation-play-state: paused !important;
+  }
+}
+
+.zajil-ring {
+  position: absolute;
+  top: -8px;
+  width: 190px;
+  height: 190px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  animation: zajil-ring-pulse 2.6s ease-out infinite;
+}
+.zajil-ring-delay { animation-delay: 1.3s; }
+@keyframes zajil-ring-pulse {
+  0% { transform: scale(0.72); opacity: 0.7; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+.zajil-bird-float { animation: zajil-float 2.2s ease-in-out infinite alternate; }
+@keyframes zajil-float {
+  from { transform: translateY(4px); }
+  to { transform: translateY(-8px); }
+}
+.zajil-loader-shadow {
+  width: 110px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  filter: blur(6px);
+  animation: zajil-shadow 2.2s ease-in-out infinite alternate;
+}
+@keyframes zajil-shadow {
+  from { transform: scaleX(1); opacity: 0.8; }
+  to { transform: scaleX(0.72); opacity: 0.45; }
+}
+.zajil-loader-bar {
+  width: 150px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.zajil-loader-bar i {
+  display: block;
+  height: 100%;
+  width: 40%;
+  border-radius: 99px;
+  background: #f2b8e6;
+  animation: zajil-bar-slide 1.3s ease-in-out infinite;
+}
+@keyframes zajil-bar-slide {
+  0% { transform: translateX(160px); }
+  100% { transform: translateX(-170px); }
+}
