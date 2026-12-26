@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
+  BarChart3,
+  BellRing,
+  Globe2,
+  RefreshCw,
+  Users,
   Eye,
   EyeOff,
   Lock,
@@ -431,81 +436,121 @@ export function AdminPage() {
             </div>
 
 
-            <div className="rounded-2xl border border-border bg-surface p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="font-bold text-sm">{t("admin.stats")}</div>
-                <button
-                  type="button"
-                  onClick={loadStats}
-                  disabled={statsLoading}
-                  className="rounded-lg border border-accent/40 bg-accent/10 text-accent px-3 py-1.5 text-xs font-bold disabled:opacity-60"
-                >
-                  {statsLoading ? "…" : t("admin.statsLoad")}
-                </button>
+            <div className="rounded-3xl border border-border bg-surface overflow-hidden shadow-sm">
+              <div className="bg-gradient-to-l from-deep via-accent to-deep text-white p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-black flex items-center gap-2">
+                    <BarChart3 size={19} />
+                    {t("admin.stats")}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadStats}
+                    disabled={statsLoading}
+                    className="rounded-full bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold disabled:opacity-60 inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw size={13} className={statsLoading ? "animate-spin" : ""} />
+                    {t("admin.statsLoad")}
+                  </button>
+                </div>
+                {stats ? (
+                  <div className="mt-4 flex items-end justify-between gap-3">
+                    <div>
+                      <div className="text-xs text-white/75">{t("admin.statsToday")}</div>
+                      <div className="font-black text-5xl leading-none num">
+                        {stats.days.slice(-1)[0]?.uniques ?? 0}
+                      </div>
+                      <div className="text-xs text-white/80 mt-1">
+                        {t("admin.statsUniques")} ·{" "}
+                        <span className="num">{stats.days.slice(-1)[0]?.visits ?? 0}</span>{" "}
+                        {t("admin.statsVisits")}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-white/12 px-3 py-2 text-center">
+                      <BellRing size={17} className="mx-auto" />
+                      <div className="font-black text-xl num">{stats.pushSubscribers}</div>
+                      <div className="text-[10px] text-white/75">{t("admin.statsSubs")}</div>
+                    </div>
+                  </div>
+                ) : null}
               </div>
               {stats ? (
-                <div className="mt-3 space-y-3">
-                  <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-4 space-y-4">
+                  <div className="grid grid-cols-2 gap-2 text-center">
                     {[
-                      { label: t("admin.statsToday"), slice: stats.days.slice(-1) },
                       { label: t("admin.stats7"), slice: stats.days.slice(-7) },
                       { label: t("admin.stats30"), slice: stats.days },
                     ].map((b) => (
-                      <div key={b.label} className="rounded-xl bg-bg border border-border p-2">
-                        <div className="text-[11px] text-text2">{b.label}</div>
-                        <div className="font-black text-lg num">
+                      <div key={b.label} className="rounded-2xl bg-bg border border-border px-2 py-3">
+                        <div className="text-[11px] text-text2 font-bold">{b.label}</div>
+                        <div className="font-black text-2xl num text-accent">
                           {b.slice.reduce((a, d) => a + d.uniques, 0)}
                         </div>
                         <div className="text-[11px] text-text2">
                           {t("admin.statsUniques")} ·{" "}
-                          <span className="num">
-                            {b.slice.reduce((a, d) => a + d.visits, 0)}
-                          </span>{" "}
+                          <span className="num">{b.slice.reduce((a, d) => a + d.visits, 0)}</span>{" "}
                           {t("admin.statsVisits")}
                         </div>
                       </div>
                     ))}
                   </div>
-                  <div className="text-xs text-text2">
-                    {t("admin.statsSubs")}:{" "}
-                    <span className="num font-bold text-text">{stats.pushSubscribers}</span>
-                  </div>
                   <div>
-                    <div className="text-xs font-bold mb-1">{t("admin.statsCountries")}</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(
-                        stats.days.reduce<Record<string, number>>((acc, d) => {
-                          for (const [c, n] of Object.entries(d.countries))
-                            acc[c] = (acc[c] ?? 0) + n;
-                          return acc;
-                        }, {}),
-                      )
-                        .sort((a, b) => b[1] - a[1])
-                        .slice(0, 8)
-                        .map(([c, n]) => (
-                          <span
-                            key={c}
-                            className="rounded-full border border-border bg-bg px-2 py-0.5 text-[11px]"
-                          >
-                            {c} · <span className="num">{n}</span>
-                          </span>
-                        ))}
+                    <div className="text-xs font-black mb-2 flex items-center gap-1.5">
+                      <Users size={14} className="text-accent" />
+                      {t("admin.stats7")}
+                    </div>
+                    <div className="flex items-end gap-1.5 h-28" dir="ltr">
+                      {stats.days.slice(-7).map((d) => {
+                        const max = Math.max(1, ...stats.days.slice(-7).map((x) => x.visits));
+                        return (
+                          <div key={d.day} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                            <div className="text-[10px] font-black num">{d.uniques}</div>
+                            <div
+                              className="w-full max-w-9 rounded-t-lg bg-gradient-to-t from-deep to-accent transition-all"
+                              style={{ height: `${Math.max(4, (d.visits / max) * 72)}px` }}
+                            />
+                            <div className="text-[9px] text-text2 num">{d.day.slice(8)}/{d.day.slice(5, 7)}</div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                  <div className="space-y-1">
-                    {stats.days.slice(-7).map((d) => (
-                      <div
-                        key={d.day}
-                        className="flex items-center justify-between text-xs border-b border-border/60 pb-1"
-                      >
-                        <span className="num">{d.day}</span>
-                        <span className="text-text2">
-                          <span className="num font-bold text-text">{d.uniques}</span>{" "}
-                          {t("admin.statsUniques")} ·{" "}
-                          <span className="num">{d.visits}</span> {t("admin.statsVisits")}
-                        </span>
-                      </div>
-                    ))}
+                  <div>
+                    <div className="text-xs font-black mb-2 flex items-center gap-1.5">
+                      <Globe2 size={14} className="text-accent" />
+                      {t("admin.statsCountries")}
+                    </div>
+                    <div className="space-y-2">
+                      {(() => {
+                        const entries = Object.entries(
+                          stats.days.reduce<Record<string, number>>((acc, d) => {
+                            for (const [c, n] of Object.entries(d.countries))
+                              acc[c] = (acc[c] ?? 0) + n;
+                            return acc;
+                          }, {}),
+                        ).sort((a, b) => b[1] - a[1]).slice(0, 6);
+                        const total = Math.max(1, entries.reduce((a, [, n]) => a + n, 0));
+                        const flag = (c: string) =>
+                          /^[A-Z]{2}$/.test(c)
+                            ? String.fromCodePoint(...[...c].map((ch) => 127397 + ch.charCodeAt(0)))
+                            : "🌐";
+                        return entries.map(([c, n]) => (
+                          <div key={c} className="flex items-center gap-2 text-xs">
+                            <span className="w-14 shrink-0 font-bold">{flag(c)} {c}</span>
+                            <div className="flex-1 h-2.5 rounded-full bg-bg border border-border overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-l from-accent to-gold"
+                                style={{ width: `${Math.max(3, (n / total) * 100)}%` }}
+                              />
+                            </div>
+                            <span className="w-16 shrink-0 text-end text-text2">
+                              <span className="num font-bold text-text">{n}</span> ·{" "}
+                              <span className="num">{Math.round((n / total) * 100)}%</span>
+                            </span>
+                          </div>
+                        ));
+                      })()}
+                    </div>
                   </div>
                 </div>
               ) : null}
