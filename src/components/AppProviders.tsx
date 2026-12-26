@@ -5,6 +5,7 @@ import { ToastProvider } from "./Toast";
 import { SnapshotProvider } from "./SnapshotProvider";
 import { InstallProvider } from "./InstallProvider";
 import { IosInstallSheet } from "./InstallAppButton";
+import { VisitBeacon } from "./VisitBeacon";
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
@@ -14,6 +15,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           <SnapshotProvider>
             {children}
             <IosInstallSheet />
+            <VisitBeacon />
           </SnapshotProvider>
         </InstallProvider>
       </ToastProvider>

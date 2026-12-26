@@ -40,6 +40,32 @@ export function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [autoEnabled, setAutoEnabled] = useState<boolean | null>(null);
+  const [stats, setStats] = useState<{
+    days: Array<{
+      day: string;
+      visits: number;
+      uniques: number;
+      countries: Record<string, number>;
+      paths: Record<string, number>;
+    }>;
+    pushSubscribers: number;
+  } | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+
+  async function loadStats() {
+    setStatsLoading(true);
+    try {
+      const res = await fetch("/api/stats", {
+        headers: { "x-zajil-password": password },
+      });
+      if (!res.ok) throw new Error("stats");
+      setStats(await res.json());
+    } catch {
+      show(t("admin.unknownError"), "error");
+    } finally {
+      setStatsLoading(false);
+    }
+  }
 
   useEffect(() => {
     fetch("/api/auto")
@@ -384,6 +410,87 @@ export function AdminPage() {
                   }`}
                 />
               </button>
+            </div>
+
+
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="font-bold text-sm">{t("admin.stats")}</div>
+                <button
+                  type="button"
+                  onClick={loadStats}
+                  disabled={statsLoading}
+                  className="rounded-lg border border-accent/40 bg-accent/10 text-accent px-3 py-1.5 text-xs font-bold disabled:opacity-60"
+                >
+                  {statsLoading ? "…" : t("admin.statsLoad")}
+                </button>
+              </div>
+              {stats ? (
+                <div className="mt-3 space-y-3">
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    {[
+                      { label: t("admin.statsToday"), slice: stats.days.slice(-1) },
+                      { label: t("admin.stats7"), slice: stats.days.slice(-7) },
+                      { label: t("admin.stats30"), slice: stats.days },
+                    ].map((b) => (
+                      <div key={b.label} className="rounded-xl bg-bg border border-border p-2">
+                        <div className="text-[11px] text-text2">{b.label}</div>
+                        <div className="font-black text-lg num">
+                          {b.slice.reduce((a, d) => a + d.uniques, 0)}
+                        </div>
+                        <div className="text-[11px] text-text2">
+                          {t("admin.statsUniques")} ·{" "}
+                          <span className="num">
+                            {b.slice.reduce((a, d) => a + d.visits, 0)}
+                          </span>{" "}
+                          {t("admin.statsVisits")}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="text-xs text-text2">
+                    {t("admin.statsSubs")}:{" "}
+                    <span className="num font-bold text-text">{stats.pushSubscribers}</span>
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold mb-1">{t("admin.statsCountries")}</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.entries(
+                        stats.days.reduce<Record<string, number>>((acc, d) => {
+                          for (const [c, n] of Object.entries(d.countries))
+                            acc[c] = (acc[c] ?? 0) + n;
+                          return acc;
+                        }, {}),
+                      )
+                        .sort((a, b) => b[1] - a[1])
+                        .slice(0, 8)
+                        .map(([c, n]) => (
+                          <span
+                            key={c}
+                            className="rounded-full border border-border bg-bg px-2 py-0.5 text-[11px]"
+                          >
+                            {c} · <span className="num">{n}</span>
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    {stats.days.slice(-7).map((d) => (
+                      <div
+                        key={d.day}
+                        className="flex items-center justify-between text-xs border-b border-border/60 pb-1"
+                      >
+                        <span className="num">{d.day}</span>
+                        <span className="text-text2">
+                          <span className="num font-bold text-text">{d.uniques}</span>{" "}
+                          {t("admin.statsUniques")} ·{" "}
+                          <span className="num">{d.visits}</span> {t("admin.statsVisits")}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <button

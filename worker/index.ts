@@ -289,9 +289,88 @@ async function autoUpdateFromChannel(env: Env) {
   await notifyPriceChange(env, curSell, sell);
 }
 
+// ---- Visitor stats (self-hosted, aggregate only; no IPs stored) ----
+type DayStats = {
+  visits: number;
+  uniques: number;
+  countries: Record<string, number>;
+  paths: Record<string, number>;
+};
+
+function khartoumDay(offsetDays = 0): string {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Khartoum",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+async function handleVisit(request: Request, env: Env) {
+  const ua = request.headers.get("user-agent") ?? "";
+  if (/bot|crawler|spider|preview|headless/i.test(ua)) return json({ ok: true });
+  let path = "/";
+  try {
+    const body = (await request.json()) as { path?: string };
+    if (body.path === "/calculator") path = "/calculator";
+  } catch {}
+  const day = khartoumDay();
+  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`${day}|${ip}|${ua}`),
+  );
+  const seenKey = `stats:seen:${day}:${b64url(digest)}`;
+  const seen = await env.ZAJIL_KV.get(seenKey);
+  if (!seen) {
+    await env.ZAJIL_KV.put(seenKey, "1", { expirationTtl: 2 * 86400 });
+  }
+  const key = `stats:day:${day}`;
+  const cur =
+    (await env.ZAJIL_KV.get<DayStats>(key, "json")) ??
+    { visits: 0, uniques: 0, countries: {}, paths: {} };
+  cur.visits += 1;
+  if (!seen) cur.uniques += 1;
+  const country =
+    (request as Request & { cf?: { country?: string } }).cf?.country ?? "??";
+  cur.countries[country] = (cur.countries[country] ?? 0) + 1;
+  cur.paths[path] = (cur.paths[path] ?? 0) + 1;
+  await env.ZAJIL_KV.put(key, JSON.stringify(cur));
+  return json({ ok: true });
+}
+
+async function handleStats(request: Request, env: Env) {
+  const expected = env.ZAJIL_ADMIN_PASSWORD;
+  if (!expected) return json({ error: "server not configured" }, { status: 500 });
+  if ((request.headers.get("x-zajil-password") ?? "") !== expected) {
+    return json({ error: "unauthorized" }, { status: 401 });
+  }
+  const days: Array<{ day: string } & DayStats> = [];
+  for (let i = 29; i >= 0; i--) {
+    const day = khartoumDay(-i);
+    const d = await env.ZAJIL_KV.get<DayStats>(`stats:day:${day}`, "json");
+    days.push({
+      day,
+      visits: d?.visits ?? 0,
+      uniques: d?.uniques ?? 0,
+      countries: d?.countries ?? {},
+      paths: d?.paths ?? {},
+    });
+  }
+  const subs = await env.ZAJIL_KV.list({ prefix: "pushsub:" });
+  return json({ days, pushSubscribers: subs.keys.length });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/api/visit" && request.method === "POST") {
+      return handleVisit(request, env);
+    }
+    if (url.pathname === "/api/stats" && request.method === "GET") {
+      return handleStats(request, env);
+    }
     if (url.pathname === "/api/auto") {
       return handleAuto(request, env);
     }
