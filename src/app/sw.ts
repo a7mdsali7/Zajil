@@ -59,11 +59,36 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
-// Price push: payload-less — fetch the latest snapshot and compare with
-// the last sell price this device was notified about (kept in Cache).
+// Pushes are payload-less. First check for an unseen announcement
+// (shown once per device, id kept in Cache); otherwise treat the push
+// as a price change: fetch the latest snapshot and compare with the
+// previous sell price.
 self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
+      try {
+        const annRes = await fetch("/api/announce", { cache: "no-store" });
+        if (annRes.ok) {
+          const ann = await annRes.json();
+          if (ann?.id && ann?.title && ann?.body) {
+            const cache = await caches.open("zajil-announce");
+            const seen = await cache.match("/announce-seen");
+            const seenId = seen ? await seen.text() : null;
+            if (seenId !== ann.id) {
+              await cache.put("/announce-seen", new Response(ann.id));
+              await self.registration.showNotification(ann.title, {
+                body: ann.body,
+                icon: "/icon-192.svg",
+                badge: "/icon-192.svg",
+                dir: "rtl",
+                lang: "ar",
+                tag: "zajil-announce",
+              });
+              return;
+            }
+          }
+        }
+      } catch {}
       try {
         const res = await fetch("/api/snapshot", { cache: "no-store" });
         const data = await res.json();

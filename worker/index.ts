@@ -84,6 +84,7 @@ const VAPID_SUBJECT = "mailto:zajil.post@gmail.com";
 type PushSub = {
   endpoint: string;
   prefs: { up: boolean; down: boolean };
+  keys?: { p256dh?: string; auth?: string };
 };
 
 function b64url(bytes: ArrayBuffer | Uint8Array): string {
@@ -134,7 +135,10 @@ async function subKey(endpoint: string): Promise<string> {
 }
 
 async function handlePushSubscribe(request: Request, env: Env) {
-  let body: { subscription?: { endpoint?: string }; prefs?: { up?: boolean; down?: boolean } };
+  let body: {
+    subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+    prefs?: { up?: boolean; down?: boolean };
+  };
   try {
     body = await request.json();
   } catch {
@@ -150,7 +154,12 @@ async function handlePushSubscribe(request: Request, env: Env) {
     await env.ZAJIL_KV.delete(key);
     return json({ ok: true, removed: true });
   }
-  const sub: PushSub = { endpoint, prefs };
+  const keys = body.subscription?.keys;
+  const sub: PushSub = {
+    endpoint,
+    prefs,
+    ...(keys?.p256dh && keys?.auth ? { keys: { p256dh: keys.p256dh, auth: keys.auth } } : {}),
+  };
   await env.ZAJIL_KV.put(key, JSON.stringify(sub));
   return json({ ok: true });
 }
@@ -184,6 +193,68 @@ async function notifyPriceChange(env: Env, oldSell: number, newSell: number) {
       }
     }),
   );
+}
+
+// ---- One-time announcement broadcast (approved by AHMED 2026-12-28) ----
+// Pushes are payload-less; the updated service worker fetches /api/announce
+// and shows this text once per device. Sent to every subscriber regardless
+// of increase/decrease preference. The KV marker is written before sending
+// so the broadcast can never repeat.
+const ANNOUNCEMENT = {
+  id: "2026-12-28-update",
+  title: "زاجل اتحدث ✨",
+  body: "نسخة أخف وأسرع، وتحديث الأسعار بقى كل دقيقة من قناة الموازي. افتح التطبيق واضغط تحديث الآن",
+};
+const ANNOUNCE_SENT_KEY = `announce:sent:${ANNOUNCEMENT.id}`;
+const ANNOUNCE_RESULT_KEY = `announce:result:${ANNOUNCEMENT.id}`;
+
+async function broadcastAnnouncement(env: Env) {
+  if (!env.ZAJIL_VAPID_PRIVATE_JWK) return null;
+  if (await env.ZAJIL_KV.get(ANNOUNCE_SENT_KEY)) {
+    return env.ZAJIL_KV.get(ANNOUNCE_RESULT_KEY, "json");
+  }
+  await env.ZAJIL_KV.put(ANNOUNCE_SENT_KEY, new Date().toISOString());
+  let sent = 0;
+  let failed = 0;
+  let pruned = 0;
+  let cursor: string | undefined;
+  do {
+    const list = await env.ZAJIL_KV.list({ prefix: "pushsub:", cursor });
+    cursor = list.list_complete ? undefined : list.cursor;
+    await Promise.all(
+      list.keys.map(async ({ name }) => {
+        const sub = await env.ZAJIL_KV.get<PushSub>(name, "json");
+        if (!sub?.endpoint) {
+          failed += 1;
+          return;
+        }
+        const auth = await vapidAuthHeader(env, sub.endpoint);
+        if (!auth) {
+          failed += 1;
+          return;
+        }
+        try {
+          const res = await fetch(sub.endpoint, {
+            method: "POST",
+            headers: { Authorization: auth, TTL: "86400", Urgency: "high" },
+          });
+          if (res.status === 404 || res.status === 410) {
+            await env.ZAJIL_KV.delete(name);
+            pruned += 1;
+          } else if (res.ok) {
+            sent += 1;
+          } else {
+            failed += 1;
+          }
+        } catch {
+          failed += 1;
+        }
+      }),
+    );
+  } while (cursor);
+  const result = { id: ANNOUNCEMENT.id, sent, failed, pruned, at: new Date().toISOString() };
+  await env.ZAJIL_KV.put(ANNOUNCE_RESULT_KEY, JSON.stringify(result));
+  return result;
 }
 
 async function handleGet(env: Env) {
@@ -651,9 +722,25 @@ export default {
     if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
       return handlePushSubscribe(request, env);
     }
+    if (url.pathname === "/api/announce" && request.method === "GET") {
+      return json(ANNOUNCEMENT, {
+        headers: { "cache-control": "public, max-age=300" },
+      });
+    }
+    if (url.pathname === "/api/admin/broadcast" && request.method === "POST") {
+      const expected = env.ZAJIL_ADMIN_PASSWORD;
+      if (!expected) return json({ error: "server not configured" }, { status: 500 });
+      if ((request.headers.get("x-zajil-password") ?? "") !== expected) {
+        return json({ error: "unauthorized" }, { status: 401 });
+      }
+      return json((await broadcastAnnouncement(env)) ?? { error: "push not configured" });
+    }
     if (url.pathname === "/api/snapshot") {
       if (request.method === "GET") {
         ctx.waitUntil(updateCrossRates(env).catch(() => {}));
+        // One-time approved announcement: first snapshot read after deploy
+        // triggers it; the KV marker inside prevents any repeat.
+        ctx.waitUntil(broadcastAnnouncement(env).catch(() => {}));
         return handleGet(env);
       }
       if (request.method === "POST") return handlePost(request, env);
