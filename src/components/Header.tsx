@@ -27,6 +27,56 @@ import { useSnapshot } from "./SnapshotProvider";
 const TAPS_NEEDED = 5;
 const TAP_WINDOW_MS = 1500;
 
+// Pill switch styled exactly like the notifications toggle (AHMED: theme and
+// language rows should be buttons like notifications).
+function SwitchPill({
+  on,
+  onClick,
+  label,
+  stateText,
+  ariaLabel,
+  children,
+}: {
+  on: boolean;
+  onClick: () => void;
+  label: string;
+  stateText: string;
+  ariaLabel: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={ariaLabel}
+      onClick={onClick}
+      className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-bold transition ${
+        on ? "border-accent bg-accent/10 text-accent" : "border-border text-text2"
+      }`}
+    >
+      <span className="inline-flex items-center gap-2">
+        {children} {label}
+      </span>
+      <span className="inline-flex items-center gap-2">
+        <span className={`text-xs font-extrabold ${on ? "" : "opacity-70"}`}>{stateText}</span>
+        <span
+          aria-hidden="true"
+          className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors ${
+            on ? "bg-accent" : "bg-border"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+              on ? "start-[22px]" : "start-0.5"
+            }`}
+          />
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function Header({
   backHref,
   showCalcButton = true,
@@ -141,26 +191,26 @@ export function Header({
                 <NotificationToggle variant="menu" />
                 <div className="my-1.5 border-t border-border" />
 
-                <button type="button" onClick={toggleTheme} className={itemCls} role="menuitem">
-                  {theme === "dark" ? (
-                    <Sun size={17} className="shrink-0" />
-                  ) : (
-                    <Moon size={17} className="shrink-0" />
-                  )}
-                  <span className="flex-1">{theme === "dark" ? t("menu.light") : t("menu.dark")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLocale(toggleLocale(locale))}
-                  className={itemCls}
-                  role="menuitem"
-                >
-                  <Languages size={17} className="shrink-0" />
-                  <span className="flex-1">{t("menu.language")}</span>
-                  <span className="text-xs text-text2 font-extrabold">
-                    {locale === "ar" ? "English" : "العربية"}
-                  </span>
-                </button>
+                <div className="px-1 py-1 space-y-2">
+                  <SwitchPill
+                    on={theme === "light"}
+                    onClick={toggleTheme}
+                    label={theme === "light" ? t("menu.light") : t("menu.dark")}
+                    stateText={theme === "light" ? t("menu.day") : t("menu.night")}
+                    ariaLabel={`${t("menu.theme")}: ${theme === "light" ? t("menu.day") : t("menu.night")}`}
+                  >
+                    {theme === "light" ? <Sun size={16} /> : <Moon size={16} />}
+                  </SwitchPill>
+                  <SwitchPill
+                    on={locale === "en"}
+                    onClick={() => setLocale(toggleLocale(locale))}
+                    label={t("menu.language")}
+                    stateText={locale === "en" ? "English" : "العربية"}
+                    ariaLabel={`${t("menu.language")}: ${locale === "en" ? "English" : "العربية"}`}
+                  >
+                    <Languages size={16} />
+                  </SwitchPill>
+                </div>
 
                 <div className="my-1.5 border-t border-border" />
                 <Link href="/about" onClick={close} className={itemCls} role="menuitem">
