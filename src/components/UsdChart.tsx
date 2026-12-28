@@ -26,18 +26,18 @@ const YEARLY_POST: YearPoint[] = [
   [1980, 0.3], [1981, 0.29], [1982, 0.3], [1983, 0.5], [1984, 1.3],
   [1985, 2], [1986, 4], [1987, 6], [1988, 7], [1989, 12], [1990, 20],
   [1991, 75],
-].map(([year, value]) => ({ year, value, unit: "pound" as const })).concat(
+].map(([year, value]): YearPoint => ({ year, value, unit: "pound" })).concat(
   [
     [1992, 1.5], [1993, 2], [1994, 4.5], [1995, 5], [1996, 12], [1997, 15],
     [1998, 19], [1999, 25], [2000, 25.7], [2001, 25.8], [2002, 26.3],
     [2003, 26.8], [2004, 25.5], [2005, 25], [2006, 21],
-  ].map(([year, value]) => ({ year, value, unit: "dinar" as const })),
+  ].map(([year, value]): YearPoint => ({ year, value, unit: "dinar" })),
   [
     [2007, 2.1], [2008, 2.15], [2009, 2.39], [2010, 2.9], [2011, 3.7],
     [2012, 5.5], [2013, 7.2], [2014, 8.9], [2015, 10], [2016, 12],
     [2017, 21], [2018, 50], [2019, 70], [2020, 300], [2021, 400],
     [2022, 800], [2023, 1500], [2024, 2450],
-  ].map(([year, value]) => ({ year, value, unit: "pound" as const })),
+  ].map(([year, value]): YearPoint => ({ year, value, unit: "pound" })),
 );
 
 const MILESTONES = [
