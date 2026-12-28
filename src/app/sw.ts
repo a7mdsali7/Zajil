@@ -75,10 +75,14 @@ self.addEventListener("push", (event) => {
           return;
         }
         const diff = sell - last;
+        const pct = ((Math.abs(diff) / last) * 100).toFixed(2).replace(/\.?0+$/, "");
+        const pctAr = pct.replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]).replace(".", "٫");
         await self.registration.showNotification(
-          diff > 0 ? "📈 زيادة في سعر الدولار" : "📉 نقصان في سعر الدولار",
+          diff > 0
+            ? `🔺 زيادة: الدولار ${fmt(sell)} ج.س`
+            : `🔻 نقصان: الدولار ${fmt(sell)} ج.س`,
           {
-            body: `سعر البيع بقى ${fmt(sell)} ج.س بدل ${fmt(last)} ج.س (${diff > 0 ? "+" : "−"}${fmt(Math.abs(diff))})`,
+            body: `سعر البيع ${fmt(sell)} ج.س بدل ${fmt(last)} ج.س · الفرق ${diff > 0 ? "+" : "−"}${fmt(Math.abs(diff))} (${pctAr}٪)`,
             icon: "/icon-192.svg",
             badge: "/icon-192.svg",
             dir: "rtl",

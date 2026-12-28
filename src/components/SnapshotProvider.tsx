@@ -87,13 +87,19 @@ export function SnapshotProvider({ children }: { children: React.ReactNode }) {
     const diff = sell - last;
     saveLastSell(sell);
     if ((diff > 0 && prefs.up) || (diff < 0 && prefs.down)) {
+      const pctNum = ((Math.abs(diff) / last) * 100).toFixed(2).replace(/\.?0+$/, "");
+      const pct =
+        locale === "ar"
+          ? pctNum.replace(/[0-9]/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]).replace(".", "٫")
+          : pctNum;
       const body = t("notify.body", {
         new: formatInt(sell, locale),
         old: formatInt(last, locale),
         diff: `${diff > 0 ? "+" : "−"}${formatInt(Math.abs(diff), locale)}`,
+        pct,
       });
       void showPriceNotification(
-        t(diff > 0 ? "notify.upTitle" : "notify.downTitle"),
+        `${t(diff > 0 ? "notify.upTitle" : "notify.downTitle")} ${formatInt(sell, locale)} ${locale === "ar" ? "ج.س" : "SDG"}`,
         body,
         diff > 0 ? "zajil-price-up" : "zajil-price-down",
       );

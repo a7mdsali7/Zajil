@@ -45,30 +45,45 @@ export function NotificationToggle({ variant = "icon" }: { variant?: "icon" | "m
       <p className="text-xs text-text2 px-1">{t("notify.denied")}</p>
     ) : (
       <div className="grid gap-2">
-        <button
-          type="button"
-          onClick={() => toggle("up")}
-          className={`flex items-center justify-between rounded-xl border px-3 py-2 text-sm font-bold transition ${
-            prefs.up ? "border-up bg-up/10 text-up" : "border-border text-text2"
-          }`}
-        >
-          <span className="inline-flex items-center gap-2">
-            <TrendingUp size={16} /> {t("notify.up")}
-          </span>
-          <span>{prefs.up ? "✓" : ""}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => toggle("down")}
-          className={`flex items-center justify-between rounded-xl border px-3 py-2 text-sm font-bold transition ${
-            prefs.down ? "border-down bg-down/10 text-down" : "border-border text-text2"
-          }`}
-        >
-          <span className="inline-flex items-center gap-2">
-            <TrendingDown size={16} /> {t("notify.down")}
-          </span>
-          <span>{prefs.down ? "✓" : ""}</span>
-        </button>
+        {(
+          [
+            { kind: "up" as const, icon: <TrendingUp size={16} />, label: t("notify.up"), on: prefs.up, onCls: "border-up bg-up/10 text-up", trackCls: "bg-up" },
+            { kind: "down" as const, icon: <TrendingDown size={16} />, label: t("notify.down"), on: prefs.down, onCls: "border-down bg-down/10 text-down", trackCls: "bg-down" },
+          ]
+        ).map((row) => (
+          <button
+            key={row.kind}
+            type="button"
+            role="switch"
+            aria-checked={row.on}
+            aria-label={`${row.label}: ${row.on ? t("notify.enabled") : t("notify.disabled")}`}
+            onClick={() => toggle(row.kind)}
+            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-bold transition ${
+              row.on ? row.onCls : "border-border text-text2"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              {row.icon} {row.label}
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className={`text-xs font-extrabold ${row.on ? "" : "opacity-70"}`}>
+                {row.on ? t("notify.enabled") : t("notify.disabled")}
+              </span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-block h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  row.on ? row.trackCls : "bg-border"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                    row.on ? "start-[22px]" : "start-0.5"
+                  }`}
+                />
+              </span>
+            </span>
+          </button>
+        ))}
       </div>
     );
 
