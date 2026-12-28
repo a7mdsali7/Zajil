@@ -665,10 +665,45 @@ function AddCurrencyDialog({
 
   const normalizedCode = code.trim().toUpperCase();
   const codeTaken = normalizedCode.length > 0 && existingCodes.has(normalizedCode);
+  const [codeCheck, setCodeCheck] = useState<{
+    code: string;
+    supported: boolean | null;
+    rateToUsd?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (normalizedCode.length < 3 || codeTaken) {
+      setCodeCheck(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetch(`/api/cross?code=${encodeURIComponent(normalizedCode)}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (cancelled) return;
+          setCodeCheck({
+            code: normalizedCode,
+            supported: typeof d.supported === "boolean" ? d.supported : null,
+            rateToUsd: typeof d.rateToUsd === "number" ? d.rateToUsd : undefined,
+          });
+        })
+        .catch(() => {
+          if (!cancelled) setCodeCheck({ code: normalizedCode, supported: null });
+        });
+    }, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [normalizedCode, codeTaken]);
+
+  const checked = codeCheck?.code === normalizedCode ? codeCheck : null;
   const canSubmit =
-    normalizedCode.length >= 2 &&
+    normalizedCode.length >= 3 &&
     normalizedCode.length <= 6 &&
     !codeTaken &&
+    checked?.supported === true &&
     name.trim().length > 0 &&
     nameAr.trim().length > 0 &&
     flag.trim().length > 0;
@@ -680,7 +715,9 @@ function AddCurrencyDialog({
       name: name.trim(),
       nameAr: nameAr.trim(),
       flag: flag.trim(),
-      rateToUsd: 1,
+      // real global rate from the check; the worker re-applies the full
+      // table on save and keeps it updated automatically afterwards
+      rateToUsd: checked?.rateToUsd ?? 1,
     });
   }
 
@@ -749,6 +786,15 @@ function AddCurrencyDialog({
         </div>
 
         {codeTaken ? <p className="text-xs text-red-400 -mt-2">{t("admin.codeTaken")}</p> : null}
+        {!codeTaken && normalizedCode.length >= 3 && !checked ? (
+          <p className="text-xs text-text2 -mt-2">{t("admin.codeChecking")}</p>
+        ) : null}
+        {!codeTaken && checked?.supported === false ? (
+          <p className="text-xs text-red-400 -mt-2">{t("admin.codeUnsupported")}</p>
+        ) : null}
+        {!codeTaken && checked?.supported === true ? (
+          <p className="text-xs text-emerald-500 -mt-2">{t("admin.codeAutoRate")}</p>
+        ) : null}
 
         <label className="block">
           <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">

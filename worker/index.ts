@@ -212,6 +212,27 @@ async function handlePost(request: Request, env: Env) {
 
   if (!isValidSnapshot(body)) return json({ error: "invalid snapshot" }, { status: 400 });
 
+  // Cross rates are fully automatic: when enabled, overwrite rateToUsd for
+  // every currency code the global table supports — including currencies
+  // just added in admin — so no manual rate entry is ever needed. If the
+  // API is down, keep the submitted values.
+  if (await isCrossEnabled(env)) {
+    const fetched = await fetchCrossRates();
+    if (fetched) {
+      body.currencies = body.currencies.map((c) => {
+        if (c.code === "USD") return { ...c, rateToUsd: 1 };
+        const units = fetched.rates[c.code];
+        if (typeof units !== "number" || !Number.isFinite(units) || units <= 0) return c;
+        return { ...c, rateToUsd: 1 / units };
+      });
+      const now = Date.now();
+      await env.ZAJIL_KV.put(
+        CROSS_META_KEY,
+        JSON.stringify({ lastAttemptAt: now, lastSuccessAt: now, source: fetched.source }),
+      );
+    }
+  }
+
   const existing =
     (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
   const next: Stored = { current: body, previous: existing.current };
@@ -312,6 +333,24 @@ async function isCrossEnabled(env: Env): Promise<boolean> {
 async function handleCross(request: Request, env: Env) {
   const meta = (await env.ZAJIL_KV.get<CrossMeta>(CROSS_META_KEY, "json")) ?? {};
   if (request.method === "GET") {
+    const code = new URL(request.url).searchParams.get("code")?.trim().toUpperCase();
+    if (code) {
+      // Validate a (possibly new) currency code against the full global
+      // table so any supported ISO code can be added and auto-priced.
+      const fetched = await fetchCrossRates();
+      if (!fetched) return json({ code, supported: null, error: "rates unavailable" }, { status: 502 });
+      const units = code === "USD" ? 1 : fetched.rates[code];
+      if (typeof units !== "number" || !Number.isFinite(units) || units <= 0) {
+        return json({ code, supported: false, source: fetched.source });
+      }
+      return json({
+        code,
+        supported: true,
+        unitsPerUsd: units,
+        rateToUsd: 1 / units,
+        source: fetched.source,
+      });
+    }
     return json({
       enabled: await isCrossEnabled(env),
       lastUpdatedAt: meta.lastSuccessAt ?? null,
