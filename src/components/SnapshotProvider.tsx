@@ -86,7 +86,7 @@ export function SnapshotProvider({ children }: { children: React.ReactNode }) {
     const prefs = loadNotifyPrefs();
     const diff = sell - last;
     saveLastSell(sell);
-    if ((diff > 0 && prefs.up) || (diff < 0 && prefs.down)) {
+    if (prefs.up || prefs.down) { // single on/off switch covers both directions
       const pctNum = ((Math.abs(diff) / last) * 100).toFixed(2).replace(/\.?0+$/, "");
       const pct =
         locale === "ar"

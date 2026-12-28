@@ -96,7 +96,7 @@ export function HomeView() {
           onSelect={select}
         />
       </main>
-      <SiteFooter />
+      <SiteFooter showLegal />
     </>
   );
 }

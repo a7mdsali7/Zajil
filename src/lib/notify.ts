@@ -66,13 +66,17 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
 
 // Register this device for server push so price alerts arrive even when
 // the app is closed. Safe to call repeatedly; prefs sync to the server.
-export async function syncPushSubscription(prefs: NotifyPrefs): Promise<boolean> {
+export async function syncPushSubscription(input: NotifyPrefs): Promise<boolean> {
+  // Single on/off switch: any legacy one-direction pref means enabled, and
+  // enabled always covers both increase and decrease.
+  const on = input.up || input.down;
+  const prefs: NotifyPrefs = { up: on, down: on };
   try {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
     if (!("Notification" in window) || Notification.permission !== "granted") return false;
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
-    if (!sub && (prefs.up || prefs.down)) {
+    if (!sub && on) {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,

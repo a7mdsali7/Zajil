@@ -1,46 +1,36 @@
 "use client";
 
-import Link from "next/link";
 import { Facebook, Instagram, ShieldAlert } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { InstallAppButton } from "./InstallAppButton";
 
-export function SiteFooter() {
+// Info links (about/contact/terms/privacy) live in the header menu only —
+// AHMED asked not to duplicate them in the footer. The legal notice shows
+// on the homepage only, via showLegal.
+export function SiteFooter({ showLegal = false }: { showLegal?: boolean }) {
   const { t } = useLocale();
   return (
     <footer className="mt-6 sm:mt-8 border-t border-border bg-surface/50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
-        <aside className="rounded-2xl border border-border bg-bg/60 px-4 py-3.5 text-start text-[13px] leading-6 text-text2">
-          <div className="flex items-center justify-start gap-2 mb-1.5 text-accent font-bold text-sm">
-            <ShieldAlert size={16} />
-            {t("legal.title")}
-          </div>
-          <ul className="list-disc list-inside space-y-1 text-start marker:text-accent/70">
-            <li>{t("legal.item1")}</li>
-            <li>{t("legal.item2")}</li>
-            <li>{t("legal.item3")}</li>
-          </ul>
-        </aside>
+        {showLegal ? (
+          <aside className="rounded-2xl border border-border bg-bg/60 px-4 py-3.5 text-start text-[13px] leading-6 text-text2">
+            <div className="flex items-center justify-start gap-2 mb-1.5 text-accent font-bold text-sm">
+              <ShieldAlert size={16} />
+              {t("legal.title")}
+            </div>
+            <ul className="list-disc list-inside space-y-1 text-start marker:text-accent/70">
+              <li>{t("legal.item1")}</li>
+              <li>{t("legal.item2")}</li>
+              <li>{t("legal.item3")}</li>
+            </ul>
+          </aside>
+        ) : null}
 
-        <nav
-          aria-label="Info"
-          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium"
+        <div
+          className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-3 text-xs text-text2 ${
+            showLegal ? "border-t border-border/60 pt-4" : ""
+          }`}
         >
-          <Link href="/privacy" className="text-accent hover:text-deep dark:hover:text-text transition">
-            {t("footer.privacy")}
-          </Link>
-          <Link href="/terms" className="text-accent hover:text-deep dark:hover:text-text transition">
-            {t("footer.terms")}
-          </Link>
-          <Link href="/about" className="text-accent hover:text-deep dark:hover:text-text transition">
-            {t("footer.about")}
-          </Link>
-          <Link href="/contact" className="text-accent hover:text-deep dark:hover:text-text transition">
-            {t("footer.contact")}
-          </Link>
-        </nav>
-
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border/60 pt-4 text-xs text-text2">
           <span className="flex items-center gap-3">
             <span className="font-mono tracking-[0.18em] uppercase">
               © {new Date().getFullYear()} ·{" "}

@@ -148,7 +148,10 @@ async function handlePushSubscribe(request: Request, env: Env) {
   if (!endpoint || typeof endpoint !== "string" || !endpoint.startsWith("https://")) {
     return json({ error: "invalid subscription" }, { status: 400 });
   }
-  const prefs = { up: !!body.prefs?.up, down: !!body.prefs?.down };
+  // Single on/off switch: enabled covers both increase and decrease.
+  // Stored shape stays {up, down} for compatibility with older clients.
+  const enabled = !!body.prefs?.up || !!body.prefs?.down;
+  const prefs = { up: enabled, down: enabled };
   const key = await subKey(endpoint);
   if (!prefs.up && !prefs.down) {
     await env.ZAJIL_KV.delete(key);
@@ -172,8 +175,9 @@ async function notifyPriceChange(env: Env, oldSell: number, newSell: number) {
     list.keys.map(async ({ name }) => {
       const sub = await env.ZAJIL_KV.get<PushSub>(name, "json");
       if (!sub) return;
-      if (diff > 0 && !sub.prefs.up) return;
-      if (diff < 0 && !sub.prefs.down) return;
+      // One switch for all price alerts: any stored subscription (even a
+      // legacy one-direction pref) receives both increases and decreases.
+      if (!sub.prefs.up && !sub.prefs.down) return;
       const auth = await vapidAuthHeader(env, sub.endpoint);
       if (!auth) return;
       try {
