@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { Serwist, NetworkFirst, StaleWhileRevalidate } from "serwist";
+import { Serwist, CacheFirst, ExpirationPlugin, NetworkFirst, StaleWhileRevalidate } from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -23,6 +23,17 @@ const serwist = new Serwist({
         cacheName: "zajil-snapshot",
         networkTimeoutSeconds: 3,
       }),
+    },
+    {
+      matcher: ({ url }) => url.pathname.startsWith("/fonts/"),
+      handler: new CacheFirst({
+        cacheName: "zajil-fonts",
+        plugins: [new ExpirationPlugin({ maxEntries: 8, maxAgeSeconds: 31536000 })],
+      }),
+    },
+    {
+      matcher: ({ url }) => url.pathname === "/api/history",
+      handler: new StaleWhileRevalidate({ cacheName: "zajil-history" }),
     },
     {
       matcher: ({ url }) =>

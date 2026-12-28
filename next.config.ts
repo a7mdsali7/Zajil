@@ -9,7 +9,15 @@ const withSerwist = withSerwistInit({
   swDest: "public/sw.js",
   disable: process.env.NODE_ENV === "development",
   reloadOnOnline: false,
-  additionalPrecacheEntries: [{ url: "/", revision }],
+  additionalPrecacheEntries: [
+    { url: "/", revision },
+    { url: "/calculator", revision },
+    { url: "/chart", revision },
+    { url: "/fonts/thmanyah-400.woff2", revision },
+    { url: "/fonts/thmanyah-500.woff2", revision },
+    { url: "/fonts/thmanyah-700.woff2", revision },
+    { url: "/fonts/thmanyah-900.woff2", revision },
+  ],
 });
 
 const nextConfig: NextConfig = {

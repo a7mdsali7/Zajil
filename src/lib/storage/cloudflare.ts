@@ -16,7 +16,7 @@ export const cloudflareAdapter: StorageAdapter = {
     // Always return IDB first (instant, works offline); caller may call load() again after fetch.
     const local = await indexedDbAdapter.load();
     try {
-      const res = await fetch(ENDPOINT, { cache: "no-store" });
+      const res = await fetch(ENDPOINT, { cache: "no-store", signal: AbortSignal.timeout(4000) });
       if (!res.ok) return local;
       const data = (await res.json()) as ApiResponse;
       if (data.current) await mirrorToIdb(data.current);

@@ -1,28 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Tajawal, Cairo, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { AppProviders } from "@/components/AppProviders";
-
-const tajawal = Tajawal({
-  variable: "--font-tajawal",
-  subsets: ["arabic"],
-  weight: ["500", "700", "800"],
-  display: "swap",
-});
-
-const cairo = Cairo({
-  variable: "--font-cairo",
-  subsets: ["arabic"],
-  weight: ["400", "700"],
-  display: "swap",
-});
-
-const mono = JetBrains_Mono({
-  variable: "--font-jetbrains",
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  display: "swap",
-});
 
 const DESCRIPTION =
   "زاجل — أسعار العملات مقابل الجنيه السوداني، تحديثات وحاسبة تحويل. زاجل... الرسالة الحقيقية.";
@@ -131,10 +109,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="ar"
       dir="rtl"
-      className={`${tajawal.variable} ${cairo.variable} ${mono.variable}`}
       suppressHydrationWarning
     >
       <head>
+        <link rel="preload" href="/fonts/thmanyah-700.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/thmanyah-400.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
       </head>
       <body className="font-body antialiased">

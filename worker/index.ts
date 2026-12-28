@@ -274,8 +274,15 @@ async function handleAuto(request: Request, env: Env) {
   return json({ enabled: !!body.enabled });
 }
 
+const AUTO_LASTCHECK_KEY = "auto:lastcheck";
+
 async function autoUpdateFromChannel(env: Env) {
   if (!(await isAutoEnabled(env))) return;
+  // Cron runs every minute in-window; guard against overlapping runs.
+  const now = Date.now();
+  const lastCheck = Number((await env.ZAJIL_KV.get(AUTO_LASTCHECK_KEY)) ?? 0);
+  if (now - lastCheck < 50_000) return;
+  await env.ZAJIL_KV.put(AUTO_LASTCHECK_KEY, String(now));
   const res = await fetch("https://t.me/s/sudan_xe", {
     headers: { "user-agent": "Mozilla/5.0 (compatible; ZajilBot/1.0)" },
   });
@@ -652,7 +659,35 @@ export default {
       if (request.method === "POST") return handlePost(request, env);
       return new Response("method not allowed", { status: 405 });
     }
-    return env.ASSETS.fetch(request);
+    // Fonts ship as base64 text (repo upload is text-only); decode on serve.
+    if (url.pathname.startsWith("/fonts/") && url.pathname.endsWith(".woff2")) {
+      const b64Res = await env.ASSETS.fetch(new Request(url.origin + url.pathname + ".b64"));
+      if (b64Res.ok) {
+        const b64 = (await b64Res.text()).trim();
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Response(bytes, {
+          headers: {
+            "content-type": "font/woff2",
+            "cache-control": "public, max-age=31536000, immutable",
+          },
+        });
+      }
+    }
+    const assetRes = await env.ASSETS.fetch(request);
+    const path = url.pathname;
+    if (
+      path.startsWith("/fonts/") ||
+      path.startsWith("/_next/static/") ||
+      path.startsWith("/icon-") ||
+      path === "/logo.svg"
+    ) {
+      const headers = new Headers(assetRes.headers);
+      headers.set("cache-control", "public, max-age=31536000, immutable");
+      return new Response(assetRes.body, { status: assetRes.status, headers });
+    }
+    return assetRes;
   },
   async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
     await autoUpdateFromChannel(env);
