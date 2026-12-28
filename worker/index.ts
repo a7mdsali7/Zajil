@@ -722,6 +722,11 @@ export default {
     if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
       return handlePushSubscribe(request, env);
     }
+    if (url.pathname === "/api/announce/result" && request.method === "GET") {
+      // Aggregate counts only (sent/failed/pruned); no subscriber data.
+      const result = await env.ZAJIL_KV.get(ANNOUNCE_RESULT_KEY, "json");
+      return json(result ?? { id: ANNOUNCEMENT.id, pending: true });
+    }
     if (url.pathname === "/api/announce" && request.method === "GET") {
       return json(ANNOUNCEMENT, {
         headers: { "cache-control": "public, max-age=300" },
