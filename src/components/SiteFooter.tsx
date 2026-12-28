@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Facebook, Instagram, ShieldAlert } from "lucide-react";
 import { useLocale } from "@/lib/i18n/context";
 import { InstallAppButton } from "./InstallAppButton";
@@ -20,6 +21,24 @@ export function SiteFooter() {
             <li>{t("legal.item3")}</li>
           </ul>
         </aside>
+
+        <nav
+          aria-label="Info"
+          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium"
+        >
+          <Link href="/privacy" className="text-accent hover:text-deep dark:hover:text-text transition">
+            {t("footer.privacy")}
+          </Link>
+          <Link href="/terms" className="text-accent hover:text-deep dark:hover:text-text transition">
+            {t("footer.terms")}
+          </Link>
+          <Link href="/about" className="text-accent hover:text-deep dark:hover:text-text transition">
+            {t("footer.about")}
+          </Link>
+          <Link href="/contact" className="text-accent hover:text-deep dark:hover:text-text transition">
+            {t("footer.contact")}
+          </Link>
+        </nav>
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border/60 pt-4 text-xs text-text2">
           <span className="flex items-center gap-3">

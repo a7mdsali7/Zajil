@@ -115,6 +115,11 @@ export const messages = {
     "install.iosStep2": "اختر «إضافة إلى الشاشة الرئيسية»",
     "install.iosStep3": "اضغط «إضافة» للتأكيد",
 
+    "footer.about": "من نحن",
+    "footer.terms": "الشروط والأحكام",
+    "footer.privacy": "سياسة الخصوصية",
+    "footer.contact": "اتصل بنا",
+
     "legal.title": "تنبيه قانوني",
     "legal.item1":
       "هذا الموقع يعرض الأسعار الاسترشادية للسوق الموازي للعملات الأجنبية مقابل الجنيه السوداني، ولا يبيع عملات.",
@@ -243,6 +248,11 @@ export const messages = {
     "install.iosStep1": "Tap the Share button in Safari",
     "install.iosStep2": "Choose 'Add to Home Screen'",
     "install.iosStep3": "Tap 'Add' to confirm",
+
+    "footer.about": "About us",
+    "footer.terms": "Terms & conditions",
+    "footer.privacy": "Privacy policy",
+    "footer.contact": "Contact us",
 
     "legal.title": "Legal notice",
     "legal.item1":
