@@ -10,12 +10,12 @@ export function SiteFooter() {
   return (
     <footer className="mt-6 sm:mt-8 border-t border-border bg-surface/50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
-        <aside className="rounded-2xl border border-border bg-bg/60 px-4 py-3.5 text-[13px] leading-6 text-text2">
-          <div className="flex items-center gap-2 mb-1.5 text-accent font-bold text-sm">
+        <aside className="rounded-2xl border border-border bg-bg/60 px-4 py-3.5 text-start text-[13px] leading-6 text-text2">
+          <div className="flex items-center justify-start gap-2 mb-1.5 text-accent font-bold text-sm">
             <ShieldAlert size={16} />
             {t("legal.title")}
           </div>
-          <ul className="list-disc ps-5 space-y-1 marker:text-accent/70">
+          <ul className="list-disc list-inside space-y-1 text-start marker:text-accent/70">
             <li>{t("legal.item1")}</li>
             <li>{t("legal.item2")}</li>
             <li>{t("legal.item3")}</li>
