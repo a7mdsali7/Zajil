@@ -457,16 +457,31 @@ async function updateCrossRates(env: Env, force = false): Promise<void> {
 }
 
 // ---- USD price history (daily buy/sell for the «حركة الدولار» chart) ----
-// Seeded from AHMED's «رحلة زمنية» year report (Zajil Facebook, 19 Dec 2026:
-// buy|sell on the 1st & 15th of each month) plus known late-Dec daily
-// points. Seeding is idempotent: only missing dates are added, recorded
-// live points are never overwritten by seed data. Every USD price update
-// (auto from @sudan_xe or manual admin save) upserts today's point.
+// Seeded from AHMED's «رحلة زمنية» year reports (Zajil Facebook: 2026 report
+// 19 Dec 2026, plus his 2025 report; buy|sell on the 1st & 15th of each
+// month) plus known late-Dec daily points. Aug 2025 figures were single
+// approximate values (sell only, buy unknown); 2025-10-15 was a range, so
+// midpoints are used. Seeding is idempotent: only missing dates are added,
+// recorded live points are never overwritten by seed data. Every USD price
+// update (auto from @sudan_xe or manual admin save) upserts today's point.
 const HISTORY_KEY = "history:usd";
 
 type HistoryPoint = { d: string; buy?: number; sell: number; src: "seed" | "live" };
 
-const HISTORY_SEED: Array<[string, number, number]> = [
+// [date, buy|null, sell]
+const HISTORY_SEED: Array<[string, number | null, number]> = [
+  ["2025-01-01", 2550, 2590], ["2025-01-15", 2650, 2681],
+  ["2025-02-01", 2660, 2690], ["2025-02-15", 2660, 2690],
+  ["2025-03-01", 2660, 2690], ["2025-03-15", 2660, 2690],
+  ["2025-04-01", 2679, 2700], ["2025-04-15", 2679, 2700],
+  ["2025-05-01", 2679, 2700], ["2025-05-15", 2730, 2780],
+  ["2025-06-01", 2740, 2790], ["2025-06-15", 2730, 2750],
+  ["2025-07-01", 2753, 2770], ["2025-07-15", 2831, 2850],
+  ["2025-08-01", null, 3100], ["2025-08-15", null, 3200],
+  ["2025-09-01", 3450, 3500], ["2025-09-15", 3500, 3580],
+  ["2025-10-01", 3550, 3613], ["2025-10-15", 3580, 3625],
+  ["2025-11-01", 3650, 3700], ["2025-11-15", 3700, 3800],
+  ["2025-12-01", 3600, 3700], ["2025-12-15", 3665, 3750],
   ["2026-01-01", 3665, 3750], ["2026-01-15", 3665, 3750],
   ["2026-02-01", 3665, 3750], ["2026-02-15", 3665, 3750],
   ["2026-03-01", 3660, 3700], ["2026-03-15", 3660, 3700],
@@ -491,7 +506,7 @@ async function loadHistory(env: Env): Promise<HistoryPoint[]> {
   let changed = false;
   for (const [d, buy, sell] of HISTORY_SEED) {
     if (!have.has(d)) {
-      points.push({ d, buy, sell, src: "seed" });
+      points.push({ d, ...(buy != null ? { buy } : {}), sell, src: "seed" });
       changed = true;
     }
   }

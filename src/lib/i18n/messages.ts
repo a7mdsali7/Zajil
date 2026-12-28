@@ -36,7 +36,7 @@ export const messages = {
     "chart.change": "التغير",
     "chart.loading": "جارٍ تحميل الرسم…",
     "chart.empty": "ما في بيانات كفاية للفترة دي لسه.",
-    "chart.source": "بيانات 2026 من تقرير زاجل «رحلة زمنية»، وبتتحدث يومياً من سعر التطبيق.",
+    "chart.source": "بيانات 2025 و2026 من تقارير زاجل «رحلة زمنية»، وبتتحدث يومياً من سعر التطبيق.",
 
     "hero.title": "الدولار الأسود",
     "price.buy": "شراء",
@@ -196,7 +196,7 @@ export const messages = {
     "chart.change": "Change",
     "chart.loading": "Loading chart…",
     "chart.empty": "Not enough data for this period yet.",
-    "chart.source": "2026 data from Zajil's «Time Journey» report, updated daily from the app price.",
+    "chart.source": "2025–2026 data from Zajil's «Time Journey» reports, updated daily from the app price.",
 
     "hero.title": "Black Market USD",
     "price.buy": "Buy",
