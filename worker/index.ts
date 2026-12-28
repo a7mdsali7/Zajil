@@ -237,6 +237,7 @@ async function handlePost(request: Request, env: Env) {
     (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
   const next: Stored = { current: body, previous: existing.current };
   await env.ZAJIL_KV.put(KEY, JSON.stringify(next));
+  await recordHistoryPoint(env, body.bkUsdBuy, body.bkUsdSell ?? body.bkUsd).catch(() => {});
   if (existing.current) {
     const oldSell = existing.current.bkUsdSell ?? existing.current.bkUsd;
     const newSell = body.bkUsdSell ?? body.bkUsd;
@@ -307,6 +308,7 @@ async function autoUpdateFromChannel(env: Env) {
     KEY,
     JSON.stringify({ current: nextSnapshot, previous: existing.current }),
   );
+  await recordHistoryPoint(env, buy, sell).catch(() => {});
   await notifyPriceChange(env, curSell, sell);
 }
 
@@ -454,6 +456,85 @@ async function updateCrossRates(env: Env, force = false): Promise<void> {
   );
 }
 
+// ---- USD price history (daily buy/sell for the «حركة الدولار» chart) ----
+// Seeded from AHMED's «رحلة زمنية» year report (Zajil Facebook, 19 Dec 2026:
+// buy|sell on the 1st & 15th of each month) plus known late-Dec daily
+// points. Seeding is idempotent: only missing dates are added, recorded
+// live points are never overwritten by seed data. Every USD price update
+// (auto from @sudan_xe or manual admin save) upserts today's point.
+const HISTORY_KEY = "history:usd";
+
+type HistoryPoint = { d: string; buy?: number; sell: number; src: "seed" | "live" };
+
+const HISTORY_SEED: Array<[string, number, number]> = [
+  ["2026-01-01", 3665, 3750], ["2026-01-15", 3665, 3750],
+  ["2026-02-01", 3665, 3750], ["2026-02-15", 3665, 3750],
+  ["2026-03-01", 3660, 3700], ["2026-03-15", 3660, 3700],
+  ["2026-04-01", 3600, 3650], ["2026-04-15", 4000, 4200],
+  ["2026-05-01", 4150, 4250], ["2026-05-15", 4200, 4300],
+  ["2026-06-01", 4200, 4300], ["2026-06-15", 4500, 4700],
+  ["2026-07-01", 5200, 6000], ["2026-07-15", 5500, 5700],
+  ["2026-08-01", 5700, 5900], ["2026-08-15", 5960, 6100],
+  ["2026-09-01", 6550, 6650], ["2026-09-15", 7110, 7530],
+  ["2026-10-01", 8100, 8203], ["2026-10-15", 8450, 8970],
+  ["2026-11-01", 10300, 10500], ["2026-11-15", 10616, 11211],
+  ["2026-12-01", 11735, 12265], ["2026-12-15", 12380, 13150],
+  ["2026-12-21", 12500, 13050], ["2026-12-23", 12785, 13360],
+  ["2026-12-24", 12785, 13360], ["2026-12-26", 12605, 13175],
+  ["2026-12-27", 12540, 13120],
+];
+
+async function loadHistory(env: Env): Promise<HistoryPoint[]> {
+  const stored = await env.ZAJIL_KV.get<{ points?: HistoryPoint[] }>(HISTORY_KEY, "json");
+  const points = Array.isArray(stored?.points) ? stored.points : [];
+  const have = new Set(points.map((p) => p.d));
+  let changed = false;
+  for (const [d, buy, sell] of HISTORY_SEED) {
+    if (!have.has(d)) {
+      points.push({ d, buy, sell, src: "seed" });
+      changed = true;
+    }
+  }
+  points.sort((a, b) => a.d.localeCompare(b.d));
+  if (changed) {
+    await env.ZAJIL_KV.put(HISTORY_KEY, JSON.stringify({ points }));
+  }
+  return points;
+}
+
+async function recordHistoryPoint(env: Env, buy: number | undefined, sell: number) {
+  if (!Number.isFinite(sell) || sell <= 0) return;
+  const points = await loadHistory(env);
+  const today = khartoumDay();
+  const point: HistoryPoint = {
+    d: today,
+    ...(buy != null && Number.isFinite(buy) && buy > 0 ? { buy } : {}),
+    sell,
+    src: "live",
+  };
+  const idx = points.findIndex((p) => p.d === today);
+  if (idx >= 0) points[idx] = point;
+  else points.push(point);
+  points.sort((a, b) => a.d.localeCompare(b.d));
+  await env.ZAJIL_KV.put(HISTORY_KEY, JSON.stringify({ points }));
+}
+
+async function handleHistory(env: Env) {
+  const points = await loadHistory(env);
+  const stored =
+    (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
+  const cur = stored.current;
+  return json(
+    {
+      points,
+      current: cur
+        ? { buy: cur.bkUsdBuy ?? null, sell: cur.bkUsdSell ?? cur.bkUsd, updatedAt: cur.updatedAt }
+        : null,
+    },
+    { headers: { "cache-control": "public, max-age=60, stale-while-revalidate=3600" } },
+  );
+}
+
 // ---- Visitor stats (self-hosted, aggregate only; no IPs stored) ----
 type DayStats = {
   visits: number;
@@ -541,6 +622,9 @@ export default {
     }
     if (url.pathname === "/api/cross") {
       return handleCross(request, env);
+    }
+    if (url.pathname === "/api/history" && request.method === "GET") {
+      return handleHistory(env);
     }
     if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
       return handlePushSubscribe(request, env);
