@@ -45,6 +45,8 @@ export function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [autoEnabled, setAutoEnabled] = useState<boolean | null>(null);
+  const [crossEnabled, setCrossEnabled] = useState<boolean | null>(null);
+  const [crossLast, setCrossLast] = useState<number | null>(null);
   const [stats, setStats] = useState<{
     days: Array<{
       day: string;
@@ -83,7 +85,33 @@ export function AdminPage() {
       .then((r) => r.json())
       .then((d) => setAutoEnabled(!!d.enabled))
       .catch(() => setAutoEnabled(null));
+    fetch("/api/cross")
+      .then((r) => r.json())
+      .then((d) => {
+        setCrossEnabled(!!d.enabled);
+        setCrossLast(typeof d.lastUpdatedAt === "number" ? d.lastUpdatedAt : null);
+      })
+      .catch(() => setCrossEnabled(null));
   }, []);
+
+  async function toggleCross() {
+    if (crossEnabled == null) return;
+    const next = !crossEnabled;
+    try {
+      const res = await fetch("/api/cross", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-zajil-password": password },
+        body: JSON.stringify({ enabled: next }),
+      });
+      if (!res.ok) throw new Error("failed");
+      const d = await res.json();
+      setCrossEnabled(next);
+      if (typeof d.lastUpdatedAt === "number") setCrossLast(d.lastUpdatedAt);
+      show(next ? t("admin.crossOn") : t("admin.crossOff"), "success");
+    } catch {
+      show(t("hero.copyFailed"), "error");
+    }
+  }
 
   async function toggleAuto() {
     if (autoEnabled == null) return;
@@ -435,6 +463,42 @@ export function AdminPage() {
               </button>
             </div>
 
+
+            <div className="rounded-2xl border border-border bg-surface p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-bold text-sm">{t("admin.cross")}</div>
+                <div className="text-xs text-text2 mt-0.5">
+                  {crossEnabled == null ? "…" : crossEnabled ? t("admin.crossOn") : t("admin.crossOff")}
+                </div>
+                {crossLast ? (
+                  <div className="text-xs text-text2 mt-0.5">
+                    {t("admin.crossLast")}:{" "}
+                    {new Intl.DateTimeFormat(locale === "ar" ? "ar-SD" : "en-GB", {
+                      timeZone: "Africa/Khartoum",
+                      day: "numeric",
+                      month: "short",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    }).format(new Date(crossLast))}
+                  </div>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={toggleCross}
+                disabled={crossEnabled == null}
+                aria-pressed={!!crossEnabled}
+                className={`shrink-0 w-14 h-8 rounded-full transition relative ${
+                  crossEnabled ? "bg-accent" : "bg-border"
+                }`}
+              >
+                <span
+                  className={`absolute top-1 w-6 h-6 rounded-full bg-white transition-all ${
+                    crossEnabled ? "start-7" : "start-1"
+                  }`}
+                />
+              </button>
+            </div>
 
             <div className="rounded-3xl border border-border bg-surface overflow-hidden shadow-sm">
               <div className="bg-gradient-to-l from-deep via-accent to-deep text-white p-4">

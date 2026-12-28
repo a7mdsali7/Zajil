@@ -289,6 +289,132 @@ async function autoUpdateFromChannel(env: Env) {
   await notifyPriceChange(env, curSell, sell);
 }
 
+
+// ---- Auto cross-rates (global USD rates; rateToUsd = 1 / units-per-USD) ----
+// Primary: open.er-api.com (free, no key, covers all app currencies incl.
+// SAR/AED/QAR/KWD/EGP). Fallback: frankfurter.dev (ECB; partial coverage —
+// currencies it lacks keep their last known rate). Cross-rate-only changes
+// never trigger push notifications; only USD parallel-price changes do.
+// This toggle is independent of the Al-Mowazi USD freeze switch.
+const CROSS_KEY = "cross:enabled";
+const CROSS_META_KEY = "cross:meta";
+const CROSS_SUCCESS_THROTTLE_MS = 2 * 3600 * 1000; // refresh at most every 2h
+const CROSS_ATTEMPT_THROTTLE_MS = 30 * 60 * 1000; // retry failures at most every 30m
+const CROSS_MAX_JUMP = 0.3; // reject >30% move vs previous rate for a currency
+
+type CrossMeta = { lastSuccessAt?: number; lastAttemptAt?: number; source?: string };
+
+async function isCrossEnabled(env: Env): Promise<boolean> {
+  const v = await env.ZAJIL_KV.get(CROSS_KEY);
+  return v !== "0"; // default ON
+}
+
+async function handleCross(request: Request, env: Env) {
+  const meta = (await env.ZAJIL_KV.get<CrossMeta>(CROSS_META_KEY, "json")) ?? {};
+  if (request.method === "GET") {
+    return json({
+      enabled: await isCrossEnabled(env),
+      lastUpdatedAt: meta.lastSuccessAt ?? null,
+      source: meta.source ?? null,
+    });
+  }
+  const expected = env.ZAJIL_ADMIN_PASSWORD;
+  if (!expected) return json({ error: "server not configured" }, { status: 500 });
+  if ((request.headers.get("x-zajil-password") ?? "") !== expected) {
+    return json({ error: "unauthorized" }, { status: 401 });
+  }
+  let body: { enabled?: boolean };
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "invalid json" }, { status: 400 });
+  }
+  await env.ZAJIL_KV.put(CROSS_KEY, body.enabled ? "1" : "0");
+  if (body.enabled) {
+    // turning it on refreshes immediately, bypassing throttles
+    await updateCrossRates(env, true);
+    const m2 = (await env.ZAJIL_KV.get<CrossMeta>(CROSS_META_KEY, "json")) ?? {};
+    return json({ enabled: true, lastUpdatedAt: m2.lastSuccessAt ?? null, source: m2.source ?? null });
+  }
+  return json({ enabled: false, lastUpdatedAt: meta.lastSuccessAt ?? null, source: meta.source ?? null });
+}
+
+async function fetchCrossRates(): Promise<{ rates: Record<string, number>; source: string } | null> {
+  try {
+    const res = await fetch("https://open.er-api.com/v6/latest/USD", {
+      headers: { "user-agent": "Mozilla/5.0 (compatible; ZajilBot/1.0)" },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { result?: string; rates?: Record<string, number> };
+      if (data.result === "success" && data.rates && typeof data.rates.EGP === "number") {
+        return { rates: data.rates, source: "open.er-api.com" };
+      }
+    }
+  } catch {}
+  try {
+    const res = await fetch("https://api.frankfurter.dev/v1/latest?base=USD", {
+      headers: { "user-agent": "Mozilla/5.0 (compatible; ZajilBot/1.0)" },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { rates?: Record<string, number> };
+      if (data.rates && typeof data.rates.EUR === "number") {
+        return { rates: { USD: 1, ...data.rates }, source: "frankfurter.dev" };
+      }
+    }
+  } catch {}
+  return null;
+}
+
+async function updateCrossRates(env: Env, force = false): Promise<void> {
+  if (!(await isCrossEnabled(env))) return;
+  const now = Date.now();
+  const meta = (await env.ZAJIL_KV.get<CrossMeta>(CROSS_META_KEY, "json")) ?? {};
+  if (!force) {
+    if (meta.lastSuccessAt && now - meta.lastSuccessAt < CROSS_SUCCESS_THROTTLE_MS) return;
+    if (meta.lastAttemptAt && now - meta.lastAttemptAt < CROSS_ATTEMPT_THROTTLE_MS) return;
+  }
+  await env.ZAJIL_KV.put(
+    CROSS_META_KEY,
+    JSON.stringify({ ...meta, lastAttemptAt: now }),
+  );
+  const fetched = await fetchCrossRates();
+  if (!fetched) return; // API down: keep last known rates, snapshot untouched
+
+  const existing =
+    (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
+  if (!existing.current) return;
+
+  let changed = false;
+  const currencies = existing.current.currencies.map((c) => {
+    if (c.code === "USD") return c;
+    const units = fetched.rates[c.code];
+    if (typeof units !== "number" || !Number.isFinite(units) || units <= 0) return c;
+    const next = 1 / units;
+    if (!Number.isFinite(next) || next <= 0) return c;
+    // sanity: reject absurd jumps vs previous; keep previous for that currency
+    if (c.rateToUsd > 0 && Math.abs(next - c.rateToUsd) / c.rateToUsd > CROSS_MAX_JUMP) return c;
+    if (c.rateToUsd > 0 && Math.abs(next - c.rateToUsd) / c.rateToUsd < 0.0001) return c;
+    changed = true;
+    return { ...c, rateToUsd: next };
+  });
+
+  if (changed) {
+    // Keep previous snapshot and USD updatedAt untouched: this is not a
+    // USD price change, so no push and no "price updated" timestamp move.
+    await env.ZAJIL_KV.put(
+      KEY,
+      JSON.stringify({
+        current: { ...existing.current, currencies },
+        previous: existing.previous,
+      }),
+    );
+  }
+  await env.ZAJIL_KV.put(
+    CROSS_META_KEY,
+    JSON.stringify({ lastAttemptAt: now, lastSuccessAt: now, source: fetched.source }),
+  );
+}
+
 // ---- Visitor stats (self-hosted, aggregate only; no IPs stored) ----
 type DayStats = {
   visits: number;
@@ -363,7 +489,7 @@ async function handleStats(request: Request, env: Env) {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/visit" && request.method === "POST") {
       return handleVisit(request, env);
@@ -374,11 +500,17 @@ export default {
     if (url.pathname === "/api/auto") {
       return handleAuto(request, env);
     }
+    if (url.pathname === "/api/cross") {
+      return handleCross(request, env);
+    }
     if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
       return handlePushSubscribe(request, env);
     }
     if (url.pathname === "/api/snapshot") {
-      if (request.method === "GET") return handleGet(env);
+      if (request.method === "GET") {
+        ctx.waitUntil(updateCrossRates(env).catch(() => {}));
+        return handleGet(env);
+      }
       if (request.method === "POST") return handlePost(request, env);
       return new Response("method not allowed", { status: 405 });
     }
@@ -386,5 +518,6 @@ export default {
   },
   async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
     await autoUpdateFromChannel(env);
+    await updateCrossRates(env).catch(() => {});
   },
 } satisfies ExportedHandler<Env>;
