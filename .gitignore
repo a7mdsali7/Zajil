@@ -41,6 +41,7 @@ yarn-error.log*
 # cloudflare
 .dev.vars
 .wrangler/
+/public/fonts/*.woff2
 /public/sw.js
 /public/swe-worker-*.js
 /public/workbox-*.js
