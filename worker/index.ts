@@ -739,10 +739,20 @@ function khartoumDay(offsetDays = 0): string {
 async function handleVisit(request: Request, env: Env) {
   const ua = request.headers.get("user-agent") ?? "";
   if (/bot|crawler|spider|preview|headless/i.test(ua)) return json({ ok: true });
-  let path = "/";
+  // Detailed page buckets from 2026-12-30. Legacy rows used "/" for
+  // every non-calculator page and "/calculator" for the calculator;
+  // the admin UI labels that legacy remainder honestly instead of
+  // pretending the old split was detailed.
+  let path = "home";
   try {
     const body = (await request.json()) as { path?: string };
-    if (body.path === "/calculator") path = "/calculator";
+    const raw = body.path ?? "/";
+    if (raw === "/") path = "home";
+    else if (raw.startsWith("/calculator")) path = "calculator";
+    else if (raw.startsWith("/chart")) path = "chart";
+    else if (["/about", "/terms", "/privacy", "/contact"].some((x) => raw.startsWith(x)))
+      path = "info";
+    else path = "other";
   } catch {}
   const day = khartoumDay();
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
@@ -796,8 +806,50 @@ async function handleStats(request: Request, env: Env) {
     pushSubscribers += page.keys.length;
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
+  // Counting start: lock the earliest day with data the first time
+  // this runs (the 30-day window still contains the real start,
+  // 2026-12-26), so "last 7 = last 30" can be explained honestly
+  // instead of looking like a bug.
+  let countingSince = await env.ZAJIL_KV.get("stats:since");
+  if (!countingSince) {
+    countingSince = days.find((d) => d.visits > 0)?.day ?? khartoumDay();
+    await env.ZAJIL_KV.put("stats:since", countingSince);
+  }
+  const aggregate = (slice: typeof days) => {
+    const visits = slice.reduce((a, d) => a + d.visits, 0);
+    const uniques = slice.reduce((a, d) => a + d.uniques, 0);
+    const countries: Record<string, number> = {};
+    const paths: Record<string, number> = {};
+    for (const d of slice) {
+      for (const [c, n] of Object.entries(d.countries)) countries[c] = (countries[c] ?? 0) + n;
+      for (const [c, n] of Object.entries(d.paths)) paths[c] = (paths[c] ?? 0) + n;
+    }
+    return {
+      from: slice[0]?.day ?? null,
+      to: slice[slice.length - 1]?.day ?? null,
+      visits,
+      uniques,
+      visitsPerVisitor: uniques > 0 ? Math.round((visits / uniques) * 100) / 100 : null,
+      countries: Object.entries(countries)
+        .map(([code, n]) => ({ code, visits: n, pct: visits > 0 ? Math.round((n / visits) * 1000) / 10 : 0 }))
+        .sort((a, b) => b.visits - a.visits),
+      paths,
+    };
+  };
+  const last7 = days.slice(-7);
+  const bestDay = last7.reduce<(typeof days)[number] | null>(
+    (best, d) => (best === null || d.uniques > best.uniques ? d : best),
+    null,
+  );
   return json({
     days,
+    windows: {
+      today: aggregate(days.slice(-1)),
+      last7: aggregate(last7),
+      last30: aggregate(days),
+    },
+    bestDay: bestDay ? { day: bestDay.day, uniques: bestDay.uniques, visits: bestDay.visits } : null,
+    countingSince,
     pushSubscribers,
     // As-of moment for every number above; "today" is the current,
     // still-incomplete Khartoum day, and uniques are approximate

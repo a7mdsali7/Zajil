@@ -75,6 +75,7 @@ export function AdminPage() {
     pushSubscribers: number;
     generatedAt?: number;
     today?: string;
+    countingSince?: string;
   } | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
 
@@ -468,6 +469,551 @@ export function AdminPage() {
               {formError ? (
                 <div className="text-xs font-bold text-red-400 mt-1">{formError}</div>
               ) : null}
+            </div>
+            <div className="rounded-3xl border border-accent/30 bg-gradient-to-br from-accent/5 to-deep/10 p-5 sm:p-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <label className="block">
+                <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+                  {t("admin.bkSell")}
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={bkSell}
+                  onChange={(e) => setBkSell(e.target.value.replace(/[^\d.]/g, ""))}
+                  dir="ltr"
+                  className="mt-2 w-full bg-transparent font-display font-extrabold text-4xl sm:text-6xl tnum tracking-tight outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
+                  {t("admin.bkBuy")}
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={bkBuy}
+                  onChange={(e) => setBkBuy(e.target.value.replace(/[^\d.]/g, ""))}
+                  dir="ltr"
+                  className="mt-2 w-full bg-transparent font-display font-extrabold text-3xl sm:text-4xl tnum tracking-tight outline-none"
+                />
+              </label>
+            </div>
+
+            <section className="rounded-2xl border border-border bg-surface overflow-hidden">
+              <div className="px-5 py-4 border-b border-border flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="font-bold text-sm">{t("admin.currencies")}</h2>
+                  <p className="text-xs text-text2 mt-0.5">{t("admin.currenciesHint")}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDialogOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 text-accent px-3 py-1.5 text-xs font-bold hover:bg-accent/20 transition active:scale-95"
+                  >
+                    <Plus size={14} />
+                    {t("admin.addCurrency")}
+                  </button>
+                </div>
+              </div>
+              <ul className="divide-y divide-border">
+                {order.map((code, i) => {
+                  const c = byCode.get(code);
+                  if (!c) return null;
+                  const isDisabled = disabled.has(code);
+                  const isUsd = code === USD;
+                  const atTop = i === 0;
+                  const atBottom = i === order.length - 1;
+                  return (
+                    <li
+                      key={code}
+                      className={
+                        "flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-3 transition " +
+                        (isDisabled ? "opacity-50" : "")
+                      }
+                    >
+                      <div className="flex flex-col">
+                        <button
+                          type="button"
+                          aria-label={t("admin.moveUp")}
+                          title={t("admin.moveUp")}
+                          disabled={atTop}
+                          onClick={() => move(code, -1)}
+                          className="w-7 h-5 grid place-items-center rounded-t-md border border-border bg-bg hover:border-accent hover:text-accent disabled:opacity-30 disabled:cursor-not-allowed transition active:scale-95"
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t("admin.moveDown")}
+                          title={t("admin.moveDown")}
+                          disabled={atBottom}
+                          onClick={() => move(code, 1)}
+                          className="w-7 h-5 grid place-items-center rounded-b-md border border-t-0 border-border bg-bg hover:border-accent hover:text-accent disabled:opacity-30 disabled:cursor-not-allowed transition active:scale-95"
+                        >
+                          <ArrowDown size={12} />
+                        </button>
+                      </div>
+
+                      <div className="flex-1 min-w-0 flex items-center gap-2">
+                        <span className="text-xl sm:text-2xl shrink-0">{c.flag}</span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold truncate">
+                            {locale === "ar" ? c.nameAr : c.name}
+                          </div>
+                          <div className="font-mono text-[10px] tracking-wider uppercase text-text2">
+                            {c.code}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        aria-label={t("admin.rate")}
+                        title={t("admin.rate")}
+                        dir="ltr"
+                        className="w-20 sm:w-28 rounded-lg px-2 sm:px-3 py-2 bg-bg border border-border font-mono text-sm tnum text-center text-text2"
+                      >
+                        {c.rateToUsd.toFixed(4)}
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label={
+                          isUsd
+                            ? t("admin.usdLocked")
+                            : isDisabled
+                              ? t("admin.disabled")
+                              : t("admin.enabled")
+                        }
+                        title={
+                          isUsd
+                            ? t("admin.usdLocked")
+                            : isDisabled
+                              ? t("admin.disabled")
+                              : t("admin.enabled")
+                        }
+                        disabled={isUsd}
+                        onClick={() => toggleDisabled(code)}
+                        className={
+                          "w-9 h-9 grid place-items-center rounded-lg border transition active:scale-95 " +
+                          (isUsd
+                            ? "border-border bg-bg text-text2 cursor-not-allowed"
+                            : isDisabled
+                              ? "border-border bg-bg text-text2 hover:border-accent hover:text-accent"
+                              : "border-accent/40 bg-accent/10 text-accent hover:bg-accent/20")
+                        }
+                      >
+                        {isDisabled ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+
+                      {isUsd ? null : (
+                        <button
+                          type="button"
+                          aria-label={t("admin.remove")}
+                          title={t("admin.remove")}
+                          onClick={() => removeCurrency(code)}
+                          className="w-9 h-9 grid place-items-center rounded-lg border border-border bg-bg text-text2 hover:border-red-400 hover:text-red-400 transition active:scale-95"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <div className="rounded-2xl border border-border bg-surface p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-bold text-sm">{t("admin.auto")}</div>
+                <div className="text-xs text-text2 mt-0.5">
+                  {autoEnabled == null ? "…" : autoEnabled ? t("admin.autoOn") : t("admin.autoOff")}
+                </div>
+                <div className="text-xs text-text2 mt-0.5">{t("admin.autoWindow")}</div>
+                {autoStatus?.lastCheckAt ? (
+                  <div className="text-xs text-text2 mt-0.5">
+                    {t("admin.autoLastCheck", { time: fmtTime(autoStatus.lastCheckAt) })}
+                    {autoStatus.lastOutcome
+                      ? " · " +
+                        t(
+                          autoStatus.lastOutcome === "updated"
+                            ? "admin.autoOutcomeUpdated"
+                            : autoStatus.lastOutcome === "unchanged"
+                              ? "admin.autoOutcomeUnchanged"
+                              : autoStatus.lastOutcome === "no_price_found"
+                                ? "admin.autoOutcomeNoPrice"
+                                : autoStatus.lastOutcome === "fetch_failed"
+                                  ? "admin.autoOutcomeFetchFailed"
+                                  : autoStatus.lastOutcome === "rejected_sanity"
+                                    ? "admin.autoOutcomeRejected"
+                                    : "admin.autoOutcomeNoSnapshot",
+                          {
+                            buy: (autoStatus.lastBuy ?? 0).toLocaleString("en-US"),
+                            sell: (autoStatus.lastSell ?? 0).toLocaleString("en-US"),
+                          },
+                        )
+                      : ""}
+                  </div>
+                ) : (
+                  <div className="text-xs text-text2 mt-0.5">{t("admin.autoNoCheck")}</div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={toggleAuto}
+                disabled={autoEnabled == null}
+                aria-pressed={!!autoEnabled}
+                className={`shrink-0 w-14 h-8 rounded-full transition relative ${
+                  autoEnabled ? "bg-accent" : "bg-border"
+                }`}
+              >
+                <span
+                  className={`absolute top-1 w-6 h-6 rounded-full bg-white transition-all ${
+                    autoEnabled ? "start-7" : "start-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+
+            <div className="rounded-2xl border border-border bg-surface p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="font-bold text-sm">{t("admin.cross")}</div>
+                <div className="text-xs text-text2 mt-0.5">
+                  {crossEnabled == null ? "…" : crossEnabled ? t("admin.crossOn") : t("admin.crossOff")}
+                </div>
+                {crossLast ? (
+                  <div className="text-xs text-text2 mt-0.5">
+                    {t("admin.crossLast")}: {fmtTime(crossLast)}
+                    {crossSource ? " · " + t("admin.crossSource", { source: crossSource }) : ""}
+                  </div>
+                ) : null}
+                {crossOutcome === "failed" && crossAttempt && (!crossLast || crossAttempt > crossLast) ? (
+                  <div className="text-xs font-bold text-red-400 mt-0.5">
+                    {t("admin.crossFailed", { time: fmtTime(crossAttempt) })}
+                  </div>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={toggleCross}
+                disabled={crossEnabled == null}
+                aria-pressed={!!crossEnabled}
+                className={`shrink-0 w-14 h-8 rounded-full transition relative ${
+                  crossEnabled ? "bg-accent" : "bg-border"
+                }`}
+              >
+                <span
+                  className={`absolute top-1 w-6 h-6 rounded-full bg-white transition-all ${
+                    crossEnabled ? "start-7" : "start-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {historyInfo ? (
+              <div className="rounded-2xl border border-border bg-surface p-4">
+                <div className="font-bold text-sm">{t("admin.historyTitle")}</div>
+                <div className="text-xs text-text2 mt-0.5 num">
+                  {t("admin.historyLine", {
+                    n: historyInfo.count,
+                    day: historyInfo.lastDay,
+                    sell: historyInfo.lastSell.toLocaleString("en-US"),
+                    src: t(historyInfo.lastSrc === "live" ? "admin.historyLive" : "admin.historySeed"),
+                  })}
+                </div>
+                <div className="text-xs text-text2 mt-0.5">{t("admin.historyNote")}</div>
+              </div>
+            ) : null}
+
+            <div className="rounded-3xl border border-border bg-surface overflow-hidden shadow-sm">
+              <div className="bg-gradient-to-l from-deep via-accent to-deep text-white p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-black flex items-center gap-2">
+                    <BarChart3 size={19} />
+                    {t("admin.stats")}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadStats}
+                    disabled={statsLoading}
+                    className="rounded-full bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold disabled:opacity-60 inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw size={13} className={statsLoading ? "animate-spin" : ""} />
+                    {t("admin.statsLoad")}
+                  </button>
+                </div>
+                {stats?.generatedAt ? (
+                  <div className="mt-2 text-[11px] text-white/75">
+                    {t("admin.statsAsOf", { time: fmtTime(stats.generatedAt) })}
+                  </div>
+                ) : null}
+                {stats ? (
+                  <div className="mt-4 flex items-end justify-between gap-3">
+                    <div>
+                      <div className="text-xs text-white/75">{t("admin.statsToday")}</div>
+                      <div className="font-black text-5xl leading-none num">
+                        {stats.days.slice(-1)[0]?.uniques ?? 0}
+                      </div>
+                      <div className="text-xs text-white/80 mt-1">
+                        {t("admin.statsUniques")} ·{" "}
+                        <span className="num">{stats.days.slice(-1)[0]?.visits ?? 0}</span>{" "}
+                        {t("admin.statsVisits")}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-white/12 px-3 py-2 text-center">
+                      <BellRing size={17} className="mx-auto" />
+                      <div className="font-black text-xl num">{stats.pushSubscribers}</div>
+                      <div className="text-[10px] text-white/75">{t("admin.statsSubs")}</div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+              {stats
+                ? (() => {
+                    const flag = (c: string) =>
+                      /^[A-Z]{2}$/.test(c)
+                        ? String.fromCodePoint(...[...c].map((ch) => 127397 + ch.charCodeAt(0)))
+                        : "🌐";
+                    const fmtDay = (day: string) =>
+                      new Intl.DateTimeFormat(locale === "ar" ? "ar-SD-u-nu-latn" : "en-GB", {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                        timeZone: "UTC",
+                      }).format(new Date(`${day}T12:00:00Z`));
+                    const windows = [
+                      { key: "today", label: t("admin.statsToday"), slice: stats.days.slice(-1), strong: true },
+                      { key: "last7", label: t("admin.stats7"), slice: stats.days.slice(-7), strong: false },
+                      { key: "last30", label: t("admin.stats30"), slice: stats.days, strong: false },
+                    ];
+                    const since =
+                      stats.countingSince ??
+                      stats.days.find((d) => d.visits > 0)?.day ??
+                      stats.days[stats.days.length - 1]?.day;
+                    const total7 = windows[1].slice.reduce((a, d) => a + d.visits, 0);
+                    const total30 = windows[2].slice.reduce((a, d) => a + d.visits, 0);
+                    const last7 = stats.days.slice(-7);
+                    const best = last7.reduce<(typeof last7)[number] | null>(
+                      (b, d) => (b === null || d.uniques > b.uniques ? d : b),
+                      null,
+                    );
+                    const maxUniques = Math.max(1, ...last7.map((d) => d.uniques));
+                    return (
+                      <div className="p-4 space-y-5">
+                        <div className="text-[11px] leading-relaxed text-text2">
+                          <div className="num">{t("admin.statsSince", { day: since ?? "" })}</div>
+                          {total7 === total30 && total30 > 0 ? (
+                            <div>{t("admin.statsSinceSame")}</div>
+                          ) : null}
+                        </div>
+                        {windows.map((w) => {
+                          const visits = w.slice.reduce((a, d) => a + d.visits, 0);
+                          const uniques = w.slice.reduce((a, d) => a + d.uniques, 0);
+                          const perVisitor = uniques > 0 ? (visits / uniques).toFixed(1) : "—";
+                          const countryEntries = Object.entries(
+                            w.slice.reduce<Record<string, number>>((acc, d) => {
+                              for (const [c, n] of Object.entries(d.countries))
+                                acc[c] = (acc[c] ?? 0) + n;
+                              return acc;
+                            }, {}),
+                          ).sort((a, b) => b[1] - a[1]);
+                          const topCountries = countryEntries.slice(0, 10);
+                          const restCountries = countryEntries
+                            .slice(10)
+                            .reduce((a, [, n]) => a + n, 0);
+                          const pathSum = (keys: string[]) =>
+                            w.slice.reduce(
+                              (a, d) => a + keys.reduce((x, k) => x + (d.paths[k] ?? 0), 0),
+                              0,
+                            );
+                          const pageRows = [
+                            { label: t("admin.statsPageHome"), n: pathSum(["home"]) },
+                            { label: t("admin.statsPageCalc"), n: pathSum(["calculator", "/calculator"]) },
+                            { label: t("admin.statsPageChart"), n: pathSum(["chart"]) },
+                            { label: t("admin.statsPageInfo"), n: pathSum(["info"]) },
+                            { label: t("admin.statsPageOther"), n: pathSum(["other"]) },
+                            { label: t("admin.statsPageLegacy"), n: pathSum(["/"]) },
+                          ].filter((r) => r.n > 0);
+                          const hasLegacy = pathSum(["/"]) > 0;
+                          return (
+                            <section
+                              key={w.key}
+                              className={`rounded-3xl border p-3 space-y-3 ${
+                                w.strong ? "border-accent bg-accent/5" : "border-border bg-bg"
+                              }`}
+                            >
+                              <div className="flex items-baseline justify-between gap-2">
+                                <h3 className={`font-black ${w.strong ? "text-base text-accent" : "text-sm"}`}>
+                                  {w.label}
+                                </h3>
+                                <span className="text-[10px] text-text2 num">
+                                  {t("admin.statsRange", {
+                                    from: w.slice[0]?.day ?? "",
+                                    to: w.slice[w.slice.length - 1]?.day ?? "",
+                                  })}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-3 gap-2 text-center">
+                                <div className="rounded-2xl bg-surface border border-border px-1 py-2">
+                                  <div className={`font-black num text-accent ${w.strong ? "text-3xl" : "text-2xl"}`}>
+                                    {uniques.toLocaleString("en-US")}
+                                  </div>
+                                  <div className="text-[10px] text-text2">{t("admin.statsUniques")}</div>
+                                </div>
+                                <div className="rounded-2xl bg-surface border border-border px-1 py-2">
+                                  <div className={`font-black num ${w.strong ? "text-3xl" : "text-2xl"}`}>
+                                    {visits.toLocaleString("en-US")}
+                                  </div>
+                                  <div className="text-[10px] text-text2">{t("admin.statsVisits")}</div>
+                                </div>
+                                <div className="rounded-2xl bg-surface border border-border px-1 py-2">
+                                  <div className={`font-black num ${w.strong ? "text-3xl" : "text-2xl"}`} dir="ltr">
+                                    {perVisitor}
+                                  </div>
+                                  <div className="text-[10px] text-text2">{t("admin.statsPerVisitor")}</div>
+                                </div>
+                              </div>
+                              {visits === 0 ? (
+                                <p className="text-[11px] text-text2">{t("admin.statsNoData")}</p>
+                              ) : (
+                                <>
+                                  <div>
+                                    <div className="text-xs font-black mb-2 flex items-center gap-1.5">
+                                      <Globe2 size={14} className="text-accent" />
+                                      {t("admin.statsCountriesWindow")}
+                                    </div>
+                                    <div className="space-y-1.5">
+                                      {topCountries.map(([c, n]) => (
+                                        <div key={c} className="flex items-center gap-2 text-xs">
+                                          <span className="w-14 shrink-0 font-bold">
+                                            {flag(c)} {c}
+                                          </span>
+                                          <div className="flex-1 h-2.5 rounded-full bg-surface border border-border overflow-hidden">
+                                            <div
+                                              className="h-full rounded-full bg-gradient-to-l from-accent to-gold"
+                                              style={{ width: `${Math.max(3, (n / Math.max(1, visits)) * 100)}%` }}
+                                            />
+                                          </div>
+                                          <span className="w-20 shrink-0 text-end text-text2">
+                                            <span className="num font-bold text-text">
+                                              {n.toLocaleString("en-US")}
+                                            </span>{" "}
+                                            ·{" "}
+                                            <span className="num">
+                                              {Math.round((n / Math.max(1, visits)) * 100)}%
+                                            </span>
+                                          </span>
+                                        </div>
+                                      ))}
+                                      {restCountries > 0 ? (
+                                        <div className="text-[11px] text-text2 num">
+                                          {t("admin.statsOtherCountries", {
+                                            n: restCountries.toLocaleString("en-US"),
+                                          })}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <div className="text-xs font-black mb-2">{t("admin.statsPagesWindow")}</div>
+                                    <div className="space-y-1.5">
+                                      {pageRows.map((r) => (
+                                        <div key={r.label} className="flex items-center gap-2 text-xs">
+                                          <span className="w-32 shrink-0 font-bold">{r.label}</span>
+                                          <div className="flex-1 h-2.5 rounded-full bg-surface border border-border overflow-hidden">
+                                            <div
+                                              className="h-full rounded-full bg-gradient-to-l from-deep to-accent"
+                                              style={{ width: `${Math.max(3, (r.n / Math.max(1, visits)) * 100)}%` }}
+                                            />
+                                          </div>
+                                          <span className="w-20 shrink-0 text-end text-text2">
+                                            <span className="num font-bold text-text">
+                                              {r.n.toLocaleString("en-US")}
+                                            </span>{" "}
+                                            ·{" "}
+                                            <span className="num">
+                                              {Math.round((r.n / Math.max(1, visits)) * 100)}%
+                                            </span>
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                    {hasLegacy ? (
+                                      <p className="mt-1.5 text-[10px] leading-relaxed text-text2">
+                                        {t("admin.statsPagesLegacyNote")}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                </>
+                              )}
+                            </section>
+                          );
+                        })}
+                        <div>
+                          <div className="text-xs font-black mb-2 flex items-center gap-1.5">
+                            <Users size={14} className="text-accent" />
+                            {t("admin.statsDaily")}
+                          </div>
+                          <div className="flex items-end gap-1.5 h-28" dir="ltr">
+                            {last7.map((d) => (
+                              <div key={d.day} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                                <div className="text-[10px] font-black num">{d.uniques}</div>
+                                <div
+                                  className={`w-full max-w-9 rounded-t-lg transition-all ${
+                                    best && d.day === best.day
+                                      ? "bg-gradient-to-t from-gold to-accent"
+                                      : "bg-gradient-to-t from-deep to-accent"
+                                  }`}
+                                  style={{ height: `${Math.max(4, (d.uniques / maxUniques) * 72)}px` }}
+                                />
+                                <div className="text-[9px] text-text2 num">
+                                  {d.day.slice(8)}/{d.day.slice(5, 7)}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          <table className="w-full mt-3 text-xs">
+                            <thead>
+                              <tr className="text-text2 border-b border-border">
+                                <th className="text-start py-1.5 font-bold">{t("admin.statsDaily")}</th>
+                                <th className="text-end py-1.5 font-bold">{t("admin.statsUniques")}</th>
+                                <th className="text-end py-1.5 font-bold">{t("admin.statsVisits")}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {[...last7].reverse().map((d) => (
+                                <tr
+                                  key={d.day}
+                                  className={`border-b border-border/60 ${
+                                    best && d.day === best.day ? "font-black text-accent" : ""
+                                  }`}
+                                >
+                                  <td className="py-1.5 num">
+                                    {fmtDay(d.day)} · {d.day}
+                                  </td>
+                                  <td className="py-1.5 text-end num">{d.uniques.toLocaleString("en-US")}</td>
+                                  <td className="py-1.5 text-end num">{d.visits.toLocaleString("en-US")}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                          {best && best.uniques > 0 ? (
+                            <p className="mt-2 text-[11px] font-bold text-accent num">
+                              {t("admin.statsBestDay", {
+                                day: fmtDay(best.day),
+                                n: best.uniques.toLocaleString("en-US"),
+                              })}
+                            </p>
+                          ) : null}
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-text2">
+                          {t("admin.statsWindowNote")}
+                        </p>
+                      </div>
+                    );
+                  })()
+                : null}
             </div>
             <div className="rounded-3xl border border-accent/30 bg-gradient-to-br from-accent/5 to-deep/10 p-5 sm:p-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
               <label className="block">
