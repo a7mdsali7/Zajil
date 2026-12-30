@@ -46,7 +46,7 @@ function isValidCurrency(x: unknown): x is Currency {
   if (typeof c.name !== "string" || c.name.length === 0) return false;
   if (typeof c.nameAr !== "string" || c.nameAr.length === 0) return false;
   if (typeof c.flag !== "string" || c.flag.length === 0) return false;
-  if (typeof c.rateToUsd !== "number" || !Number.isFinite(c.rateToUsd) || c.rateToUsd < 0) return false;
+  if (typeof c.rateToUsd !== "number" || !Number.isFinite(c.rateToUsd) || c.rateToUsd <= 0) return false;
   return true;
 }
 
@@ -57,6 +57,9 @@ function isValidSnapshot(x: unknown): x is Snapshot {
   if (s.bkUsdBuy !== undefined && (typeof s.bkUsdBuy !== "number" || !Number.isFinite(s.bkUsdBuy) || s.bkUsdBuy <= 0)) return false;
   if (s.bkUsdSell !== undefined && (typeof s.bkUsdSell !== "number" || !Number.isFinite(s.bkUsdSell) || s.bkUsdSell <= 0)) return false;
   if (typeof s.updatedAt !== "number" || !Number.isFinite(s.updatedAt)) return false;
+  // A sell price at or below buy is always a data-entry error, never a
+  // real parallel-market quote; reject it instead of publishing it.
+  if (s.bkUsdBuy !== undefined && s.bkUsdSell !== undefined && s.bkUsdSell <= s.bkUsdBuy) return false;
   if (!Array.isArray(s.currencies) || s.currencies.length === 0) return false;
   const seenCodes = new Set<string>();
   for (const c of s.currencies) {
@@ -291,6 +294,10 @@ async function handlePost(request: Request, env: Env) {
   // every currency code the global table supports — including currencies
   // just added in admin — so no manual rate entry is ever needed. If the
   // API is down, keep the submitted values.
+  // The displayed "last updated" must be server time, not the admin
+  // device clock (a wrong phone clock would misdate the price).
+  body.updatedAt = Date.now();
+
   if (await isCrossEnabled(env)) {
     const fetched = await fetchCrossRates();
     if (fetched) {
@@ -303,7 +310,13 @@ async function handlePost(request: Request, env: Env) {
       const now = Date.now();
       await env.ZAJIL_KV.put(
         CROSS_META_KEY,
-        JSON.stringify({ lastAttemptAt: now, lastSuccessAt: now, source: fetched.source }),
+        JSON.stringify({ lastAttemptAt: now, lastSuccessAt: now, source: fetched.source, lastOutcome: "success" }),
+      );
+    } else {
+      const meta = (await env.ZAJIL_KV.get<CrossMeta>(CROSS_META_KEY, "json")) ?? {};
+      await env.ZAJIL_KV.put(
+        CROSS_META_KEY,
+        JSON.stringify({ ...meta, lastAttemptAt: Date.now(), lastOutcome: "failed" }),
       );
     }
   }
@@ -330,9 +343,24 @@ async function isAutoEnabled(env: Env): Promise<boolean> {
   return v !== "0";
 }
 
+type AutoStatus = {
+  at: number;
+  outcome: "updated" | "unchanged" | "no_price_found" | "fetch_failed" | "rejected_sanity" | "no_snapshot";
+  buy?: number;
+  sell?: number;
+};
+const AUTO_STATUS_KEY = "auto:status";
+
 async function handleAuto(request: Request, env: Env) {
   if (request.method === "GET") {
-    return json({ enabled: await isAutoEnabled(env) });
+    const status = await env.ZAJIL_KV.get<AutoStatus>(AUTO_STATUS_KEY, "json");
+    return json({
+      enabled: await isAutoEnabled(env),
+      lastCheckAt: status?.at ?? null,
+      lastOutcome: status?.outcome ?? null,
+      lastBuy: status?.buy ?? null,
+      lastSell: status?.sell ?? null,
+    });
   }
   const expected = env.ZAJIL_ADMIN_PASSWORD;
   if (!expected) return json({ error: "server not configured" }, { status: 500 });
@@ -346,38 +374,70 @@ async function handleAuto(request: Request, env: Env) {
     return json({ error: "invalid json" }, { status: 400 });
   }
   await env.ZAJIL_KV.put(AUTO_KEY, body.enabled ? "1" : "0");
-  return json({ enabled: !!body.enabled });
+  const status = await env.ZAJIL_KV.get<AutoStatus>(AUTO_STATUS_KEY, "json");
+  return json({
+    enabled: !!body.enabled,
+    lastCheckAt: status?.at ?? null,
+    lastOutcome: status?.outcome ?? null,
+    lastBuy: status?.buy ?? null,
+    lastSell: status?.sell ?? null,
+  });
 }
 
-const AUTO_LASTCHECK_KEY = "auto:lastcheck";
+const AUTO_LASTCHECK_KEY = "auto:lastcheck"; // legacy guard key, pre-status
 
 async function autoUpdateFromChannel(env: Env) {
   if (!(await isAutoEnabled(env))) return;
   // Cron runs every minute in-window; guard against overlapping runs.
   const now = Date.now();
-  const lastCheck = Number((await env.ZAJIL_KV.get(AUTO_LASTCHECK_KEY)) ?? 0);
+  const prevStatus = await env.ZAJIL_KV.get<AutoStatus>(AUTO_STATUS_KEY, "json");
+  const lastCheck = prevStatus?.at ?? Number((await env.ZAJIL_KV.get(AUTO_LASTCHECK_KEY)) ?? 0);
   if (now - lastCheck < 50_000) return;
-  await env.ZAJIL_KV.put(AUTO_LASTCHECK_KEY, String(now));
-  const res = await fetch("https://t.me/s/sudan_xe", {
-    headers: { "user-agent": "Mozilla/5.0 (compatible; ZajilBot/1.0)" },
-  });
-  if (!res.ok) return;
-  const html = await res.text();
+  const record = (outcome: AutoStatus["outcome"], buy?: number, sell?: number) =>
+    env.ZAJIL_KV.put(
+      AUTO_STATUS_KEY,
+      JSON.stringify({ at: now, outcome, ...(buy != null ? { buy } : {}), ...(sell != null ? { sell } : {}) }),
+    );
+  let html: string;
+  try {
+    const res = await fetch("https://t.me/s/sudan_xe", {
+      headers: { "user-agent": "Mozilla/5.0 (compatible; ZajilBot/1.0)" },
+    });
+    if (!res.ok) {
+      await record("fetch_failed");
+      return;
+    }
+    html = await res.text();
+  } catch {
+    await record("fetch_failed");
+    return;
+  }
   const matches = [...html.matchAll(/الدولار:\s*شراء\s*([\d,]+)\s*\|\s*بيع\s*([\d,]+)/g)];
-  if (matches.length === 0) return;
+  if (matches.length === 0) {
+    await record("no_price_found");
+    return;
+  }
   const last = matches[matches.length - 1];
   const buy = Number(last[1].replace(/,/g, ""));
   const sell = Number(last[2].replace(/,/g, ""));
   // sanity: plausible range, sell above buy, spread not absurd
-  if (!Number.isFinite(buy) || !Number.isFinite(sell)) return;
-  if (buy < 5000 || sell > 30000 || sell <= buy || sell - buy > 2000) return;
+  if (!Number.isFinite(buy) || !Number.isFinite(sell) || buy < 5000 || sell > 30000 || sell <= buy || sell - buy > 2000) {
+    await record("rejected_sanity", Number.isFinite(buy) ? buy : undefined, Number.isFinite(sell) ? sell : undefined);
+    return;
+  }
 
   const existing =
     (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
-  if (!existing.current) return;
+  if (!existing.current) {
+    await record("no_snapshot", buy, sell);
+    return;
+  }
   const curSell = existing.current.bkUsdSell ?? existing.current.bkUsd;
   const curBuy = existing.current.bkUsdBuy;
-  if (curSell === sell && curBuy === buy) return;
+  if (curSell === sell && curBuy === buy) {
+    await record("unchanged", buy, sell);
+    return;
+  }
 
   const nextSnapshot: Snapshot = {
     ...existing.current,
@@ -391,6 +451,7 @@ async function autoUpdateFromChannel(env: Env) {
     JSON.stringify({ current: nextSnapshot, previous: existing.current }),
   );
   await recordHistoryPoint(env, buy, sell).catch(() => {});
+  await record("updated", buy, sell);
   await notifyPriceChange(env, curSell, sell);
 }
 
@@ -407,7 +468,7 @@ const CROSS_SUCCESS_THROTTLE_MS = 2 * 3600 * 1000; // refresh at most every 2h
 const CROSS_ATTEMPT_THROTTLE_MS = 30 * 60 * 1000; // retry failures at most every 30m
 const CROSS_MAX_JUMP = 0.3; // reject >30% move vs previous rate for a currency
 
-type CrossMeta = { lastSuccessAt?: number; lastAttemptAt?: number; source?: string };
+type CrossMeta = { lastSuccessAt?: number; lastAttemptAt?: number; source?: string; lastOutcome?: "success" | "failed" };
 
 async function isCrossEnabled(env: Env): Promise<boolean> {
   const v = await env.ZAJIL_KV.get(CROSS_KEY);
@@ -438,6 +499,9 @@ async function handleCross(request: Request, env: Env) {
     return json({
       enabled: await isCrossEnabled(env),
       lastUpdatedAt: meta.lastSuccessAt ?? null,
+      lastSuccessAt: meta.lastSuccessAt ?? null,
+      lastAttemptAt: meta.lastAttemptAt ?? null,
+      lastOutcome: meta.lastOutcome ?? null,
       source: meta.source ?? null,
     });
   }
@@ -457,9 +521,23 @@ async function handleCross(request: Request, env: Env) {
     // turning it on refreshes immediately, bypassing throttles
     await updateCrossRates(env, true);
     const m2 = (await env.ZAJIL_KV.get<CrossMeta>(CROSS_META_KEY, "json")) ?? {};
-    return json({ enabled: true, lastUpdatedAt: m2.lastSuccessAt ?? null, source: m2.source ?? null });
+    return json({
+      enabled: true,
+      lastUpdatedAt: m2.lastSuccessAt ?? null,
+      lastSuccessAt: m2.lastSuccessAt ?? null,
+      lastAttemptAt: m2.lastAttemptAt ?? null,
+      lastOutcome: m2.lastOutcome ?? null,
+      source: m2.source ?? null,
+    });
   }
-  return json({ enabled: false, lastUpdatedAt: meta.lastSuccessAt ?? null, source: meta.source ?? null });
+  return json({
+    enabled: false,
+    lastUpdatedAt: meta.lastSuccessAt ?? null,
+    lastSuccessAt: meta.lastSuccessAt ?? null,
+    lastAttemptAt: meta.lastAttemptAt ?? null,
+    lastOutcome: meta.lastOutcome ?? null,
+    source: meta.source ?? null,
+  });
 }
 
 async function fetchCrossRates(): Promise<{ rates: Record<string, number>; source: string } | null> {
@@ -501,7 +579,15 @@ async function updateCrossRates(env: Env, force = false): Promise<void> {
     JSON.stringify({ ...meta, lastAttemptAt: now }),
   );
   const fetched = await fetchCrossRates();
-  if (!fetched) return; // API down: keep last known rates, snapshot untouched
+  if (!fetched) {
+    // API down: keep last known rates, snapshot untouched — but record the
+    // failure so admin can tell "stale because failing" from "not due yet".
+    await env.ZAJIL_KV.put(
+      CROSS_META_KEY,
+      JSON.stringify({ ...meta, lastAttemptAt: now, lastOutcome: "failed" }),
+    );
+    return;
+  }
 
   const existing =
     (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
@@ -534,7 +620,7 @@ async function updateCrossRates(env: Env, force = false): Promise<void> {
   }
   await env.ZAJIL_KV.put(
     CROSS_META_KEY,
-    JSON.stringify({ lastAttemptAt: now, lastSuccessAt: now, source: fetched.source }),
+    JSON.stringify({ lastAttemptAt: now, lastSuccessAt: now, source: fetched.source, lastOutcome: "success" }),
   );
 }
 
@@ -701,8 +787,25 @@ async function handleStats(request: Request, env: Env) {
       paths: d?.paths ?? {},
     });
   }
-  const subs = await env.ZAJIL_KV.list({ prefix: "pushsub:" });
-  return json({ days, pushSubscribers: subs.keys.length });
+  // KV list() returns at most 1000 keys per call; page through so the
+  // subscriber count stays exact past 1000 instead of silently capping.
+  let pushSubscribers = 0;
+  let cursor: string | undefined;
+  do {
+    const page = await env.ZAJIL_KV.list({ prefix: "pushsub:", cursor });
+    pushSubscribers += page.keys.length;
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return json({
+    days,
+    pushSubscribers,
+    // As-of moment for every number above; "today" is the current,
+    // still-incomplete Khartoum day, and uniques are approximate
+    // (daily hashed fingerprint, no IPs stored).
+    generatedAt: Date.now(),
+    today: khartoumDay(),
+    timezone: "Africa/Khartoum",
+  });
 }
 
 export default {

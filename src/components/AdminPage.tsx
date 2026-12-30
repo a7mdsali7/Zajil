@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowDown,
@@ -45,8 +45,25 @@ export function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [autoEnabled, setAutoEnabled] = useState<boolean | null>(null);
+  const [autoStatus, setAutoStatus] = useState<{
+    lastCheckAt: number | null;
+    lastOutcome: string | null;
+    lastBuy: number | null;
+    lastSell: number | null;
+  } | null>(null);
   const [crossEnabled, setCrossEnabled] = useState<boolean | null>(null);
   const [crossLast, setCrossLast] = useState<number | null>(null);
+  const [crossAttempt, setCrossAttempt] = useState<number | null>(null);
+  const [crossOutcome, setCrossOutcome] = useState<string | null>(null);
+  const [crossSource, setCrossSource] = useState<string | null>(null);
+  const [historyInfo, setHistoryInfo] = useState<{
+    count: number;
+    lastDay: string;
+    lastSell: number;
+    lastSrc: string;
+  } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
   const [stats, setStats] = useState<{
     days: Array<{
       day: string;
@@ -56,14 +73,28 @@ export function AdminPage() {
       paths: Record<string, number>;
     }>;
     pushSubscribers: number;
+    generatedAt?: number;
+    today?: string;
   } | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
+
+  // All admin timestamps are shown in Khartoum time with Latin digits so
+  // they can be compared directly with the price inputs.
+  const fmtTime = (ts: number) =>
+    new Intl.DateTimeFormat(locale === "ar" ? "ar-SD-u-nu-latn" : "en-GB", {
+      timeZone: "Africa/Khartoum",
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(new Date(ts));
 
   async function loadStats() {
     setStatsLoading(true);
     try {
       const res = await fetch("/api/stats", {
         headers: { "x-zajil-password": password },
+        signal: AbortSignal.timeout(10000),
       });
       if (res.status === 401) {
         setUnlocked(false);
@@ -74,7 +105,7 @@ export function AdminPage() {
       if (!res.ok) throw new Error("stats");
       setStats(await res.json());
     } catch {
-      show(t("admin.unknownError"), "error");
+      show(t("admin.networkError"), "error");
     } finally {
       setStatsLoading(false);
     }
@@ -83,15 +114,41 @@ export function AdminPage() {
   useEffect(() => {
     fetch("/api/auto")
       .then((r) => r.json())
-      .then((d) => setAutoEnabled(!!d.enabled))
+      .then((d) => {
+        setAutoEnabled(!!d.enabled);
+        setAutoStatus({
+          lastCheckAt: typeof d.lastCheckAt === "number" ? d.lastCheckAt : null,
+          lastOutcome: typeof d.lastOutcome === "string" ? d.lastOutcome : null,
+          lastBuy: typeof d.lastBuy === "number" ? d.lastBuy : null,
+          lastSell: typeof d.lastSell === "number" ? d.lastSell : null,
+        });
+      })
       .catch(() => setAutoEnabled(null));
     fetch("/api/cross")
       .then((r) => r.json())
       .then((d) => {
         setCrossEnabled(!!d.enabled);
         setCrossLast(typeof d.lastUpdatedAt === "number" ? d.lastUpdatedAt : null);
+        setCrossAttempt(typeof d.lastAttemptAt === "number" ? d.lastAttemptAt : null);
+        setCrossOutcome(typeof d.lastOutcome === "string" ? d.lastOutcome : null);
+        setCrossSource(typeof d.source === "string" ? d.source : null);
       })
       .catch(() => setCrossEnabled(null));
+    fetch("/api/history")
+      .then((r) => r.json())
+      .then((d) => {
+        const points = Array.isArray(d.points) ? d.points : [];
+        const last = points[points.length - 1];
+        if (last) {
+          setHistoryInfo({
+            count: points.length,
+            lastDay: String(last.d),
+            lastSell: Number(last.sell),
+            lastSrc: String(last.src ?? ""),
+          });
+        }
+      })
+      .catch(() => setHistoryInfo(null));
   }, []);
 
   async function toggleCross() {
@@ -107,9 +164,12 @@ export function AdminPage() {
       const d = await res.json();
       setCrossEnabled(next);
       if (typeof d.lastUpdatedAt === "number") setCrossLast(d.lastUpdatedAt);
+      if (typeof d.lastAttemptAt === "number") setCrossAttempt(d.lastAttemptAt);
+      if (typeof d.lastOutcome === "string") setCrossOutcome(d.lastOutcome);
+      if (typeof d.source === "string") setCrossSource(d.source);
       show(next ? t("admin.crossOn") : t("admin.crossOff"), "success");
     } catch {
-      show(t("hero.copyFailed"), "error");
+      show(t("admin.networkError"), "error");
     }
   }
 
@@ -123,15 +183,34 @@ export function AdminPage() {
         body: JSON.stringify({ enabled: next }),
       });
       if (!res.ok) throw new Error("failed");
+      const d = await res.json().catch(() => null);
       setAutoEnabled(next);
+      if (d) {
+        setAutoStatus({
+          lastCheckAt: typeof d.lastCheckAt === "number" ? d.lastCheckAt : null,
+          lastOutcome: typeof d.lastOutcome === "string" ? d.lastOutcome : null,
+          lastBuy: typeof d.lastBuy === "number" ? d.lastBuy : null,
+          lastSell: typeof d.lastSell === "number" ? d.lastSell : null,
+        });
+      }
       show(next ? t("admin.autoOn") : t("admin.autoOff"), "success");
     } catch {
-      show(t("hero.copyFailed"), "error");
+      show(t("admin.networkError"), "error");
     }
   }
 
+  const formInitialized = useRef(false);
   useEffect(() => {
     if (!ready) return;
+    if (formInitialized.current) {
+      const pool = currencyPool(snapshot);
+      const rates = new Map(pool.map((c) => [c.code, c.rateToUsd]));
+      setCurrencies((prev) =>
+        prev.map((c) => (rates.has(c.code) ? { ...c, rateToUsd: rates.get(c.code)! } : c)),
+      );
+      return;
+    }
+    formInitialized.current = true;
     setBkBuy(String(snapshot.bkUsdBuy ?? snapshot.bkUsd));
     setBkSell(String(snapshot.bkUsdSell ?? snapshot.bkUsd));
     const pool = currencyPool(snapshot);
@@ -190,29 +269,102 @@ export function AdminPage() {
     });
   }
 
-  async function save() {
-    setSaving(true);
+  // Re-read the public snapshot and check the intended price is really
+  // what the site now displays. true = verified, false = old price still
+  // shown, null = network could not answer.
+  async function verifySaved(buy: number, sell: number): Promise<boolean | null> {
     try {
-      const next: PriceSnapshot = {
-        bkUsd: Number(bkSell),
-        bkUsdBuy: Number(bkBuy),
-        bkUsdSell: Number(bkSell),
-        updatedAt: Date.now(),
-        currencies,
-        order,
-        disabled: Array.from(disabled),
-      };
+      const res = await fetch("/api/snapshot", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const cur = data?.current;
+      if (!cur) return null;
+      return cur.bkUsdBuy === buy && (cur.bkUsdSell ?? cur.bkUsd) === sell;
+    } catch {
+      return null;
+    }
+  }
+
+  async function save() {
+    const buy = Number(bkBuy);
+    const sell = Number(bkSell);
+    if (!Number.isFinite(buy) || !Number.isFinite(sell) || buy <= 0 || sell <= 0) {
+      setFormError(t("admin.invalidPrice"));
+      return;
+    }
+    if (sell <= buy) {
+      setFormError(t("admin.sellBelowBuy"));
+      return;
+    }
+    setFormError(null);
+    const curSell = snapshot.bkUsdSell ?? snapshot.bkUsd;
+    const jumpPct = curSell > 0 ? ((sell - curSell) / curSell) * 100 : 0;
+    if (Math.abs(jumpPct) >= 5 || sell - buy > 2000) {
+      const ok = confirm(
+        t("admin.jumpConfirm", {
+          old: curSell.toLocaleString("en-US"),
+          new: sell.toLocaleString("en-US"),
+          pct: `${jumpPct >= 0 ? "+" : ""}${jumpPct.toFixed(1)}`,
+        }),
+      );
+      if (!ok) return;
+    }
+    setSaving(true);
+    const next: PriceSnapshot = {
+      bkUsd: sell,
+      bkUsdBuy: buy,
+      bkUsdSell: sell,
+      updatedAt: Date.now(),
+      currencies,
+      order,
+      disabled: Array.from(disabled),
+    };
+    try {
       const saved = await storage.save(next, password);
       handleSaved(saved);
-      show(t("admin.saved"), "success");
-      router.push("/");
+      const verified = await verifySaved(buy, sell);
+      if (verified === true) {
+        show(
+          t("admin.savedVerified", {
+            buy: buy.toLocaleString("en-US"),
+            sell: sell.toLocaleString("en-US"),
+          }),
+          "success",
+        );
+        router.push("/");
+      } else {
+        // Save was accepted but the re-read could not confirm it (weak
+        // network or cache). Stay here and say so plainly instead of a
+        // raw "Failed to fetch" or a false success.
+        show(t("admin.savedUnverified"), "info");
+      }
     } catch (e) {
       if (e instanceof AuthError) {
         setUnlocked(false);
         setPassword("");
         show(t("admin.wrongPassword"), "error");
+      } else if ((e as { status?: number })?.status === 400) {
+        setFormError(t("admin.invalidPrice"));
       } else {
-        show(e instanceof Error ? e.message : t("admin.unknownError"), "error");
+        // The POST may still have landed before the network dropped;
+        // settle it by re-reading instead of guessing either way.
+        const verified = await verifySaved(buy, sell);
+        if (verified === true) {
+          handleSaved(next);
+          show(
+            t("admin.savedVerified", {
+              buy: buy.toLocaleString("en-US"),
+              sell: sell.toLocaleString("en-US"),
+            }),
+            "success",
+          );
+          router.push("/");
+        } else {
+          show(t("admin.saveFailedNetwork"), "error");
+        }
       }
     } finally {
       setSaving(false);
@@ -247,18 +399,28 @@ export function AdminPage() {
             style={{ animation: "var(--animate-scale-in)" }}
             onSubmit={async (e) => {
               e.preventDefault();
+              setUnlocking(true);
               try {
                 const res = await fetch("/api/stats", {
                   headers: { "x-zajil-password": password },
+                  signal: AbortSignal.timeout(10000),
                 });
                 if (res.status === 401) {
                   show(t("admin.wrongPassword"), "error");
                   return;
                 }
-                if (res.ok) setStats(await res.json());
+                if (!res.ok) {
+                  show(t("admin.networkError"), "error");
+                  return;
+                }
+                setStats(await res.json());
                 setUnlocked(true);
               } catch {
-                setUnlocked(true);
+                // A network failure proves nothing about the password;
+                // stay locked and say the network is the problem.
+                show(t("admin.networkError"), "error");
+              } finally {
+                setUnlocking(false);
               }
             }}
             className="rounded-3xl border border-border bg-surface p-6 sm:p-8 space-y-4 shadow-xl shadow-black/5 dark:shadow-black/30"
@@ -278,7 +440,8 @@ export function AdminPage() {
             </label>
             <button
               type="submit"
-              className="w-full rounded-xl bg-accent hover:bg-deep text-white font-bold py-3 transition inline-flex items-center justify-center gap-2"
+              disabled={unlocking}
+              className="w-full rounded-xl bg-accent hover:bg-deep disabled:opacity-60 text-white font-bold py-3 transition inline-flex items-center justify-center gap-2"
             >
               <Lock size={16} />
               {t("admin.enter")}
@@ -286,6 +449,26 @@ export function AdminPage() {
           </form>
         ) : (
           <div style={{ animation: "var(--animate-scale-in)" }} className="space-y-5">
+            <div className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm">
+              <div className="font-bold num">
+                {t("admin.currentPrice", {
+                  buy: (snapshot.bkUsdBuy ?? snapshot.bkUsd).toLocaleString("en-US"),
+                  sell: (snapshot.bkUsdSell ?? snapshot.bkUsd).toLocaleString("en-US"),
+                })}
+              </div>
+              {snapshot.updatedAt ? (
+                <div className="text-xs text-text2 mt-0.5">
+                  {t("admin.currentUpdated", { time: fmtTime(snapshot.updatedAt) })}
+                </div>
+              ) : null}
+              {Number(bkBuy) !== (snapshot.bkUsdBuy ?? snapshot.bkUsd) ||
+              Number(bkSell) !== (snapshot.bkUsdSell ?? snapshot.bkUsd) ? (
+                <div className="text-xs font-bold text-accent mt-1">{t("admin.unsaved")}</div>
+              ) : null}
+              {formError ? (
+                <div className="text-xs font-bold text-red-400 mt-1">{formError}</div>
+              ) : null}
+            </div>
             <div className="rounded-3xl border border-accent/30 bg-gradient-to-br from-accent/5 to-deep/10 p-5 sm:p-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
               <label className="block">
                 <span className="font-mono text-[10px] tracking-[0.3em] uppercase text-text2">
@@ -445,6 +628,34 @@ export function AdminPage() {
                 <div className="text-xs text-text2 mt-0.5">
                   {autoEnabled == null ? "…" : autoEnabled ? t("admin.autoOn") : t("admin.autoOff")}
                 </div>
+                <div className="text-xs text-text2 mt-0.5">{t("admin.autoWindow")}</div>
+                {autoStatus?.lastCheckAt ? (
+                  <div className="text-xs text-text2 mt-0.5">
+                    {t("admin.autoLastCheck", { time: fmtTime(autoStatus.lastCheckAt) })}
+                    {autoStatus.lastOutcome
+                      ? " · " +
+                        t(
+                          autoStatus.lastOutcome === "updated"
+                            ? "admin.autoOutcomeUpdated"
+                            : autoStatus.lastOutcome === "unchanged"
+                              ? "admin.autoOutcomeUnchanged"
+                              : autoStatus.lastOutcome === "no_price_found"
+                                ? "admin.autoOutcomeNoPrice"
+                                : autoStatus.lastOutcome === "fetch_failed"
+                                  ? "admin.autoOutcomeFetchFailed"
+                                  : autoStatus.lastOutcome === "rejected_sanity"
+                                    ? "admin.autoOutcomeRejected"
+                                    : "admin.autoOutcomeNoSnapshot",
+                          {
+                            buy: (autoStatus.lastBuy ?? 0).toLocaleString("en-US"),
+                            sell: (autoStatus.lastSell ?? 0).toLocaleString("en-US"),
+                          },
+                        )
+                      : ""}
+                  </div>
+                ) : (
+                  <div className="text-xs text-text2 mt-0.5">{t("admin.autoNoCheck")}</div>
+                )}
               </div>
               <button
                 type="button"
@@ -472,14 +683,13 @@ export function AdminPage() {
                 </div>
                 {crossLast ? (
                   <div className="text-xs text-text2 mt-0.5">
-                    {t("admin.crossLast")}:{" "}
-                    {new Intl.DateTimeFormat(locale === "ar" ? "ar-SD" : "en-GB", {
-                      timeZone: "Africa/Khartoum",
-                      day: "numeric",
-                      month: "short",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    }).format(new Date(crossLast))}
+                    {t("admin.crossLast")}: {fmtTime(crossLast)}
+                    {crossSource ? " · " + t("admin.crossSource", { source: crossSource }) : ""}
+                  </div>
+                ) : null}
+                {crossOutcome === "failed" && crossAttempt && (!crossLast || crossAttempt > crossLast) ? (
+                  <div className="text-xs font-bold text-red-400 mt-0.5">
+                    {t("admin.crossFailed", { time: fmtTime(crossAttempt) })}
                   </div>
                 ) : null}
               </div>
@@ -500,6 +710,21 @@ export function AdminPage() {
               </button>
             </div>
 
+            {historyInfo ? (
+              <div className="rounded-2xl border border-border bg-surface p-4">
+                <div className="font-bold text-sm">{t("admin.historyTitle")}</div>
+                <div className="text-xs text-text2 mt-0.5 num">
+                  {t("admin.historyLine", {
+                    n: historyInfo.count,
+                    day: historyInfo.lastDay,
+                    sell: historyInfo.lastSell.toLocaleString("en-US"),
+                    src: t(historyInfo.lastSrc === "live" ? "admin.historyLive" : "admin.historySeed"),
+                  })}
+                </div>
+                <div className="text-xs text-text2 mt-0.5">{t("admin.historyNote")}</div>
+              </div>
+            ) : null}
+
             <div className="rounded-3xl border border-border bg-surface overflow-hidden shadow-sm">
               <div className="bg-gradient-to-l from-deep via-accent to-deep text-white p-4">
                 <div className="flex items-center justify-between gap-3">
@@ -517,6 +742,11 @@ export function AdminPage() {
                     {t("admin.statsLoad")}
                   </button>
                 </div>
+                {stats?.generatedAt ? (
+                  <div className="mt-2 text-[11px] text-white/75">
+                    {t("admin.statsAsOf", { time: fmtTime(stats.generatedAt) })}
+                  </div>
+                ) : null}
                 {stats ? (
                   <div className="mt-4 flex items-end justify-between gap-3">
                     <div>
@@ -558,6 +788,17 @@ export function AdminPage() {
                       </div>
                     ))}
                   </div>
+                  <p className="text-[11px] leading-relaxed text-text2">{t("admin.statsWindowNote")}</p>
+                  <p className="text-[11px] text-text2 num">
+                    {t("admin.statsPaths", {
+                      calc: stats.days
+                        .reduce((a, d) => a + (d.paths["/calculator"] ?? 0), 0)
+                        .toLocaleString("en-US"),
+                      other: stats.days
+                        .reduce((a, d) => a + (d.paths["/"] ?? 0), 0)
+                        .toLocaleString("en-US"),
+                    })}
+                  </p>
                   <div>
                     <div className="text-xs font-black mb-2 flex items-center gap-1.5">
                       <Users size={14} className="text-accent" />
@@ -565,13 +806,13 @@ export function AdminPage() {
                     </div>
                     <div className="flex items-end gap-1.5 h-28" dir="ltr">
                       {stats.days.slice(-7).map((d) => {
-                        const max = Math.max(1, ...stats.days.slice(-7).map((x) => x.visits));
+                        const max = Math.max(1, ...stats.days.slice(-7).map((x) => x.uniques));
                         return (
                           <div key={d.day} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
                             <div className="text-[10px] font-black num">{d.uniques}</div>
                             <div
                               className="w-full max-w-9 rounded-t-lg bg-gradient-to-t from-deep to-accent transition-all"
-                              style={{ height: `${Math.max(4, (d.visits / max) * 72)}px` }}
+                              style={{ height: `${Math.max(4, (d.uniques / max) * 72)}px` }}
                             />
                             <div className="text-[9px] text-text2 num">{d.day.slice(8)}/{d.day.slice(5, 7)}</div>
                           </div>
@@ -593,7 +834,13 @@ export function AdminPage() {
                             return acc;
                           }, {}),
                         ).sort((a, b) => b[1] - a[1]).slice(0, 6);
-                        const total = Math.max(1, entries.reduce((a, [, n]) => a + n, 0));
+                        const total = Math.max(
+                          1,
+                          stats.days.reduce(
+                            (a, d) => a + Object.values(d.countries).reduce((x, n) => x + n, 0),
+                            0,
+                          ),
+                        );
                         const flag = (c: string) =>
                           /^[A-Z]{2}$/.test(c)
                             ? String.fromCodePoint(...[...c].map((ch) => 127397 + ch.charCodeAt(0)))

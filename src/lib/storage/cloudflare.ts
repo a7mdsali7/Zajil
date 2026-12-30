@@ -26,6 +26,9 @@ export const cloudflareAdapter: StorageAdapter = {
     }
   },
   async save(next, password) {
+    // Bounded wait: on a weak network an unbounded fetch hangs and the
+    // admin cannot tell whether the save arrived. The caller re-reads
+    // /api/snapshot after any failure to settle that question.
     const res = await fetch(ENDPOINT, {
       method: "POST",
       headers: {
@@ -33,9 +36,12 @@ export const cloudflareAdapter: StorageAdapter = {
         "x-zajil-password": password,
       },
       body: JSON.stringify(next),
+      signal: AbortSignal.timeout(15000),
     });
     if (res.status === 401) throw new AuthError();
-    if (!res.ok) throw new Error(`فشل الحفظ (${res.status})`);
+    if (!res.ok) {
+      throw Object.assign(new Error(`save failed (${res.status})`), { status: res.status });
+    }
     const data = (await res.json()) as { current: PriceSnapshot };
     await mirrorToIdb(data.current);
     return data.current;
