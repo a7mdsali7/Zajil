@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { DEFAULT_BK_USD, currencyPool, seedCurrencies } from "@/lib/currencies";
 import { storage } from "@/lib/storage";
-import { mirrorToIdb } from "@/lib/storage/indexeddb";
+import { mirrorToIdb } from "@/lib/storage/idb-mirror";
 import { fetchFxRates } from "@/lib/fxRates";
 import { loadTheme, saveTheme, type Theme } from "@/lib/theme";
 import type { ChangeMap, PriceSnapshot } from "@/lib/types";

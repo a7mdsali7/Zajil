@@ -30,10 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files
-.env
-.env.local
-.env*.local
+# env files (never commit; production defaults to cloudflare in code)
+.env*
+!.env.example
 
 # vercel
 .vercel

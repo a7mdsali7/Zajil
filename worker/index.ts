@@ -39,6 +39,107 @@ function json(body: unknown, init?: ResponseInit) {
   });
 }
 
+// ---- Security: admin auth rate limit + constant-time compare ----
+// Correct password is checked first and never blocked by other people's
+// failures (shared IPs are common on Sudanese networks). Only wrong
+// attempts count: 5 failures / IP / 10 minutes, then 429 for further
+// wrong attempts until the window expires.
+const ADMIN_MAX_FAILURES = 5;
+const ADMIN_WINDOW_MS = 10 * 60 * 1000;
+
+function clientIp(request: Request): string {
+  return (
+    request.headers.get("cf-connecting-ip") ??
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "unknown"
+  );
+}
+
+async function ipHash(request: Request): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(clientIp(request)),
+  );
+  return b64url(digest);
+}
+
+async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const va = new Uint8Array(ha);
+  const vb = new Uint8Array(hb);
+  let diff = 0;
+  for (let i = 0; i < va.length; i++) diff |= va[i] ^ vb[i];
+  return diff === 0;
+}
+
+type FailRecord = { count: number; windowStart: number };
+
+// Returns null when authorized, or an error Response to return as-is.
+async function requireAdmin(request: Request, env: Env): Promise<Response | null> {
+  const expected = env.ZAJIL_ADMIN_PASSWORD;
+  if (!expected) return json({ error: "server not configured" }, { status: 500 });
+  const given = request.headers.get("x-zajil-password") ?? "";
+  const key = `ratelimit:admin:${await ipHash(request)}`;
+  if (await constantTimeEqual(given, expected)) {
+    await env.ZAJIL_KV.delete(key).catch(() => {});
+    return null;
+  }
+  const now = Date.now();
+  const rec = await env.ZAJIL_KV.get<FailRecord>(key, "json");
+  if (rec && now - rec.windowStart < ADMIN_WINDOW_MS && rec.count >= ADMIN_MAX_FAILURES) {
+    const retryAfter = Math.ceil((rec.windowStart + ADMIN_WINDOW_MS - now) / 1000);
+    return json(
+      { error: "too_many_attempts", retryAfter },
+      { status: 429, headers: { "retry-after": String(retryAfter) } },
+    );
+  }
+  const next: FailRecord =
+    rec && now - rec.windowStart < ADMIN_WINDOW_MS
+      ? { count: rec.count + 1, windowStart: rec.windowStart }
+      : { count: 1, windowStart: now };
+  await env.ZAJIL_KV.put(key, JSON.stringify(next), {
+    expirationTtl: Math.ceil(ADMIN_WINDOW_MS / 1000),
+  });
+  return json({ error: "unauthorized" }, { status: 401 });
+}
+
+// Light fixed-window rate limit for public endpoints (visit/cross).
+// Generous limits: normal users never hit them; floods get 429.
+async function rateLimited(
+  request: Request,
+  env: Env,
+  bucket: string,
+  limit: number,
+  windowMs: number,
+): Promise<Response | null> {
+  const key = `ratelimit:${bucket}:${await ipHash(request)}`;
+  const now = Date.now();
+  const rec = await env.ZAJIL_KV.get<FailRecord>(key, "json");
+  if (rec && now - rec.windowStart < windowMs) {
+    if (rec.count >= limit) {
+      const retryAfter = Math.ceil((rec.windowStart + windowMs - now) / 1000);
+      return json(
+        { error: "too_many_requests", retryAfter },
+        { status: 429, headers: { "retry-after": String(retryAfter) } },
+      );
+    }
+    await env.ZAJIL_KV.put(
+      key,
+      JSON.stringify({ count: rec.count + 1, windowStart: rec.windowStart }),
+      { expirationTtl: Math.max(60, Math.ceil(windowMs / 1000)) },
+    );
+  } else {
+    await env.ZAJIL_KV.put(key, JSON.stringify({ count: 1, windowStart: now }), {
+      expirationTtl: Math.max(60, Math.ceil(windowMs / 1000)),
+    });
+  }
+  return null;
+}
+
 function isValidCurrency(x: unknown): x is Currency {
   if (!x || typeof x !== "object") return false;
   const c = x as Partial<Currency>;
@@ -151,6 +252,23 @@ async function handlePushSubscribe(request: Request, env: Env) {
   if (!endpoint || typeof endpoint !== "string" || !endpoint.startsWith("https://")) {
     return json({ error: "invalid subscription" }, { status: 400 });
   }
+  // Only known Web Push services may be registered, so this server can
+  // never be made to POST to arbitrary third-party URLs on price change.
+  // (Removal below stays allowed for any old endpoint.)
+  const PUSH_HOSTS = [
+    "fcm.googleapis.com",
+    "updates.push.services.mozilla.com",
+    "web.push.apple.com",
+  ];
+  const PUSH_SUFFIXES = [".push.services.mozilla.com", ".notify.windows.com", ".wns.windows.com"];
+  let pushHost = "";
+  try {
+    pushHost = new URL(endpoint).hostname.toLowerCase();
+  } catch {
+    return json({ error: "invalid subscription" }, { status: 400 });
+  }
+  const pushAllowed =
+    PUSH_HOSTS.includes(pushHost) || PUSH_SUFFIXES.some((sfx) => pushHost.endsWith(sfx));
   // Single on/off switch: enabled covers both increase and decrease.
   // Stored shape stays {up, down} for compatibility with older clients.
   const enabled = !!body.prefs?.up || !!body.prefs?.down;
@@ -159,6 +277,9 @@ async function handlePushSubscribe(request: Request, env: Env) {
   if (!prefs.up && !prefs.down) {
     await env.ZAJIL_KV.delete(key);
     return json({ ok: true, removed: true });
+  }
+  if (!pushAllowed) {
+    return json({ error: "push endpoint not allowed" }, { status: 400 });
   }
   const keys = body.subscription?.keys;
   const sub: PushSub = {
@@ -275,11 +396,8 @@ async function handleGet(env: Env) {
 }
 
 async function handlePost(request: Request, env: Env) {
-  const expected = env.ZAJIL_ADMIN_PASSWORD;
-  if (!expected) return json({ error: "server not configured" }, { status: 500 });
-
-  const given = request.headers.get("x-zajil-password") ?? "";
-  if (given !== expected) return json({ error: "unauthorized" }, { status: 401 });
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
 
   let body: unknown;
   try {
@@ -289,6 +407,34 @@ async function handlePost(request: Request, env: Env) {
   }
 
   if (!isValidSnapshot(body)) return json({ error: "invalid snapshot" }, { status: 400 });
+
+  // Manual-price sanity, same bounds as the auto-update path, enforced
+  // on the server so a typo (or stolen password) cannot publish an
+  // absurd price. A large jump vs the displayed price additionally
+  // needs the admin's explicit confirmation header.
+  const newBuy = body.bkUsdBuy;
+  const newSell = body.bkUsdSell ?? body.bkUsd;
+  if (
+    (newBuy !== undefined && newBuy < 5000) ||
+    newSell > 30000 ||
+    (newBuy !== undefined && newSell - newBuy > 2000)
+  ) {
+    return json({ error: "price_out_of_range" }, { status: 400 });
+  }
+  const existingBefore =
+    (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
+  if (existingBefore.current && request.headers.get("x-zajil-confirm-jump") !== "1") {
+    const curSell = existingBefore.current.bkUsdSell ?? existingBefore.current.bkUsd;
+    const curBuy = existingBefore.current.bkUsdBuy;
+    const sellJump = curSell > 0 ? Math.abs(newSell - curSell) / curSell : 0;
+    const buyJump =
+      newBuy !== undefined && curBuy !== undefined && curBuy > 0
+        ? Math.abs(newBuy - curBuy) / curBuy
+        : 0;
+    if (sellJump >= 0.05 || buyJump >= 0.05) {
+      return json({ error: "jump_confirmation_required" }, { status: 409 });
+    }
+  }
 
   // Cross rates are fully automatic: when enabled, overwrite rateToUsd for
   // every currency code the global table supports — including currencies
@@ -321,8 +467,7 @@ async function handlePost(request: Request, env: Env) {
     }
   }
 
-  const existing =
-    (await env.ZAJIL_KV.get<Stored>(KEY, "json")) ?? { current: null, previous: null };
+  const existing = existingBefore;
   const next: Stored = { current: body, previous: existing.current };
   await env.ZAJIL_KV.put(KEY, JSON.stringify(next));
   await recordHistoryPoint(env, body.bkUsdBuy, body.bkUsdSell ?? body.bkUsd).catch(() => {});
@@ -362,11 +507,8 @@ async function handleAuto(request: Request, env: Env) {
       lastSell: status?.sell ?? null,
     });
   }
-  const expected = env.ZAJIL_ADMIN_PASSWORD;
-  if (!expected) return json({ error: "server not configured" }, { status: 500 });
-  if ((request.headers.get("x-zajil-password") ?? "") !== expected) {
-    return json({ error: "unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
   let body: { enabled?: boolean };
   try {
     body = await request.json();
@@ -478,8 +620,13 @@ async function isCrossEnabled(env: Env): Promise<boolean> {
 async function handleCross(request: Request, env: Env) {
   const meta = (await env.ZAJIL_KV.get<CrossMeta>(CROSS_META_KEY, "json")) ?? {};
   if (request.method === "GET") {
+    const limited = await rateLimited(request, env, "cross", 60, 60_000);
+    if (limited) return limited;
     const code = new URL(request.url).searchParams.get("code")?.trim().toUpperCase();
     if (code) {
+      if (!/^[A-Z]{3}$/.test(code)) {
+        return json({ code, supported: false, error: "invalid_code" }, { status: 400 });
+      }
       // Validate a (possibly new) currency code against the full global
       // table so any supported ISO code can be added and auto-priced.
       const fetched = await fetchCrossRates();
@@ -505,11 +652,8 @@ async function handleCross(request: Request, env: Env) {
       source: meta.source ?? null,
     });
   }
-  const expected = env.ZAJIL_ADMIN_PASSWORD;
-  if (!expected) return json({ error: "server not configured" }, { status: 500 });
-  if ((request.headers.get("x-zajil-password") ?? "") !== expected) {
-    return json({ error: "unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
   let body: { enabled?: boolean };
   try {
     body = await request.json();
@@ -737,6 +881,8 @@ function khartoumDay(offsetDays = 0): string {
 }
 
 async function handleVisit(request: Request, env: Env) {
+  const limited = await rateLimited(request, env, "visit", 60, 60_000);
+  if (limited) return limited;
   const ua = request.headers.get("user-agent") ?? "";
   if (/bot|crawler|spider|preview|headless/i.test(ua)) return json({ ok: true });
   // Detailed page buckets from 2026-12-30. Legacy rows used "/" for
@@ -780,11 +926,8 @@ async function handleVisit(request: Request, env: Env) {
 }
 
 async function handleStats(request: Request, env: Env) {
-  const expected = env.ZAJIL_ADMIN_PASSWORD;
-  if (!expected) return json({ error: "server not configured" }, { status: 500 });
-  if ((request.headers.get("x-zajil-password") ?? "") !== expected) {
-    return json({ error: "unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
   const days: Array<{ day: string } & DayStats> = [];
   for (let i = 29; i >= 0; i--) {
     const day = khartoumDay(-i);
@@ -892,11 +1035,8 @@ export default {
       });
     }
     if (url.pathname === "/api/admin/broadcast" && request.method === "POST") {
-      const expected = env.ZAJIL_ADMIN_PASSWORD;
-      if (!expected) return json({ error: "server not configured" }, { status: 500 });
-      if ((request.headers.get("x-zajil-password") ?? "") !== expected) {
-        return json({ error: "unauthorized" }, { status: 401 });
-      }
+      const denied = await requireAdmin(request, env);
+      if (denied) return denied;
       return json((await broadcastAnnouncement(env)) ?? { error: "push not configured" });
     }
     if (url.pathname === "/api/snapshot") {

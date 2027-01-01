@@ -22,7 +22,7 @@ import { Header } from "./Header";
 import { SiteFooter } from "./SiteFooter";
 import type { Currency, PriceSnapshot } from "@/lib/types";
 import { useToast } from "./Toast";
-import { storage, AuthError } from "@/lib/storage";
+import { storage, AuthError, RateLimitError } from "@/lib/storage";
 import { useLocale } from "@/lib/i18n/context";
 import { currencyPool } from "@/lib/currencies";
 import { useSnapshot } from "./SnapshotProvider";
@@ -103,6 +103,10 @@ export function AdminPage() {
         show(t("admin.wrongPassword"), "error");
         return;
       }
+      if (res.status === 429) {
+        show(t("admin.lockedOut"), "error");
+        return;
+      }
       if (!res.ok) throw new Error("stats");
       setStats(await res.json());
     } catch {
@@ -161,6 +165,10 @@ export function AdminPage() {
         headers: { "content-type": "application/json", "x-zajil-password": password },
         body: JSON.stringify({ enabled: next }),
       });
+      if (res.status === 429) {
+        show(t("admin.lockedOut"), "error");
+        return;
+      }
       if (!res.ok) throw new Error("failed");
       const d = await res.json();
       setCrossEnabled(next);
@@ -183,6 +191,10 @@ export function AdminPage() {
         headers: { "content-type": "application/json", "x-zajil-password": password },
         body: JSON.stringify({ enabled: next }),
       });
+      if (res.status === 429) {
+        show(t("admin.lockedOut"), "error");
+        return;
+      }
       if (!res.ok) throw new Error("failed");
       const d = await res.json().catch(() => null);
       setAutoEnabled(next);
@@ -300,10 +312,17 @@ export function AdminPage() {
       setFormError(t("admin.sellBelowBuy"));
       return;
     }
+    if (buy < 5000 || sell > 30000 || sell - buy > 2000) {
+      setFormError(t("admin.priceOutOfRange"));
+      return;
+    }
     setFormError(null);
     const curSell = snapshot.bkUsdSell ?? snapshot.bkUsd;
+    const curBuy = snapshot.bkUsdBuy ?? curSell;
     const jumpPct = curSell > 0 ? ((sell - curSell) / curSell) * 100 : 0;
-    if (Math.abs(jumpPct) >= 5 || sell - buy > 2000) {
+    const buyJumpPct = curBuy > 0 ? Math.abs(((buy - curBuy) / curBuy) * 100) : 0;
+    let confirmJump = false;
+    if (Math.abs(jumpPct) >= 5 || buyJumpPct >= 5) {
       const ok = confirm(
         t("admin.jumpConfirm", {
           old: curSell.toLocaleString("en-US"),
@@ -312,6 +331,7 @@ export function AdminPage() {
         }),
       );
       if (!ok) return;
+      confirmJump = true;
     }
     setSaving(true);
     const next: PriceSnapshot = {
@@ -324,7 +344,7 @@ export function AdminPage() {
       disabled: Array.from(disabled),
     };
     try {
-      const saved = await storage.save(next, password);
+      const saved = await storage.save(next, password, { confirmJump });
       handleSaved(saved);
       const verified = await verifySaved(buy, sell);
       if (verified === true) {
@@ -347,6 +367,12 @@ export function AdminPage() {
         setUnlocked(false);
         setPassword("");
         show(t("admin.wrongPassword"), "error");
+      } else if (e instanceof RateLimitError) {
+        show(t("admin.lockedOut"), "error");
+      } else if ((e as { code?: string })?.code === "price_out_of_range") {
+        setFormError(t("admin.priceOutOfRange"));
+      } else if ((e as { code?: string })?.code === "jump_confirmation_required") {
+        setFormError(t("admin.jumpRejected"));
       } else if ((e as { status?: number })?.status === 400) {
         setFormError(t("admin.invalidPrice"));
       } else {
@@ -408,6 +434,10 @@ export function AdminPage() {
                 });
                 if (res.status === 401) {
                   show(t("admin.wrongPassword"), "error");
+                  return;
+                }
+                if (res.status === 429) {
+                  show(t("admin.lockedOut"), "error");
                   return;
                 }
                 if (!res.ok) {
